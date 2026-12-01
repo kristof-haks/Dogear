@@ -1,0 +1,54 @@
+using System.Runtime.InteropServices;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage.Streams;
+using Windows.System;
+
+namespace StickyNotes.Services;
+
+/// <summary>
+/// Screenshot capture using Windows' own snipping overlay (the Win+Shift+S UI: rectangle, window, free-form, full
+/// screen, every monitor and DPI). The snip arrives on the clipboard; we watch for it and return the image.
+/// </summary>
+public static class ScreenClip
+{
+    [DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
+
+    private static bool _busy;
+
+    /// <summary>Returns the snipped image, or null if the user cancelled (Esc) or nothing arrived within the timeout.</summary>
+    public static async Task<IRandomAccessStream?> CaptureAsync(TimeSpan? timeout = null)
+    {
+        if (_busy) return null;
+        _busy = true;
+        try
+        {
+            uint before = GetClipboardSequenceNumber();
+            if (!await Launcher.LaunchUriAsync(new Uri("ms-screenclip:"))) return null;
+
+            var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(45));
+            while (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(250);
+                uint now = GetClipboardSequenceNumber();
+                if (now == before) continue;
+                try
+                {
+                    var data = Clipboard.GetContent();
+                    if (!data.Contains(StandardDataFormats.Bitmap)) { before = now; continue; }
+                    var reference = await data.GetBitmapAsync();
+                    return await reference.OpenReadAsync();
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("ScreenClip read", ex); // clipboard can be briefly locked by the snipping tool
+                }
+            }
+            return null;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

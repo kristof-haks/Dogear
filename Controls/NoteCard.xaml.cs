@@ -1,0 +1,417 @@
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using StickyNotes.Models;
+using StickyNotes.Services;
+using Windows.System;
+using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
+
+namespace StickyNotes.Controls;
+
+/// <summary>
+/// One note in the notes list. Collapsed: colour strip, timestamp (or … on hover), rich preview with search
+/// highlights, folded corner when open on the desktop. Expanded: an inline editor with a mini toolbar.
+/// </summary>
+public sealed partial class NoteCard : UserControl
+{
+    public Note Note { get; private set; }
+    public bool IsExpanded { get; private set; }
+
+    /// <summary>Raised just before this card expands, so the list can collapse any other expanded card.</summary>
+    public event Action<NoteCard>? Expanding;
+
+    /// <summary>Raised after the card collapses (the list re-sorts then).</summary>
+    public event Action<NoteCard>? Collapsed;
+
+    /// <summary>Inserts an image (e.g. a screenshot) into the inline editor.</summary>
+    public async Task InsertImageAsync(Windows.Storage.Streams.IRandomAccessStream stream)
+    {
+        if (!IsExpanded) Expand();
+        UpdateLayout(); // a card that just expanded hasn't been measured yet
+        await RichText.InsertImageAsync(InlineEditor, stream, InlineImageWidth);
+        ScheduleSave();
+        InlineEditor.Focus(FocusState.Programmatic);
+    }
+
+    private readonly SolidColorBrush _bg = new(), _strip = new(), _stamp = new(), _text = new(), _placeholder = new(),
+        _fold = new(), _overlay = new(), _hover = new(), _pressed = new(), _checked = new(), _selection = new();
+    private readonly DispatcherQueueTimer _saveTimer;
+    private string _query = "";
+    private string? _previewKey;     // what the preview currently shows (rtf + query + theme)
+    private string? _lastSavedRtf;   // last RTF this card wrote, to ignore its own change notifications
+    private bool _pressedDown, _dirty, _loadingEditor, _hovering;
+
+    public NoteCard(Note note)
+    {
+        Note = note;
+        InitializeComponent();
+
+        CardRoot.Background = _bg;
+        Strip.Background = _strip;
+        Timestamp.Foreground = _stamp;
+        EmptyText.Foreground = _placeholder;
+        Fold.Fill = _fold;
+        HoverOverlay.Background = _overlay;
+        UiHelpers.StyleTextControl(Preview.Resources, UiHelpers.Transparent, _text, _placeholder);
+        UiHelpers.StyleTextControl(InlineEditor.Resources, UiHelpers.Transparent, _text, _placeholder);
+        InlineEditor.SelectionHighlightColor = _selection;
+        UiHelpers.StyleButton(CardButtons.Resources, _text, UiHelpers.Transparent, _hover, _pressed);
+        StyleToolbar(InlineToolbar.Resources);
+
+        _saveTimer = DispatcherQueue.CreateTimer();
+        _saveTimer.Interval = TimeSpan.FromMilliseconds(500);
+        _saveTimer.IsRepeating = false;
+        _saveTimer.Tick += (_, _) => SaveInline();
+
+        Update(note, null);
+        Loaded += (_, _) => UiHelpers.NameButtonsFromTooltips(CardRoot);
+    }
+
+    private void StyleToolbar(ResourceDictionary r)
+    {
+        foreach (var s in new[] { "", "PointerOver", "Pressed", "Checked", "CheckedPointerOver", "CheckedPressed" })
+        {
+            r["ToggleButtonForeground" + s] = _text;
+            r["ToggleButtonBorderBrush" + s] = UiHelpers.Transparent;
+        }
+        r["ToggleButtonBackground"] = UiHelpers.Transparent;
+        r["ToggleButtonBackgroundPointerOver"] = _hover;
+        r["ToggleButtonBackgroundPressed"] = _pressed;
+        r["ToggleButtonBackgroundChecked"] = _checked;
+        r["ToggleButtonBackgroundCheckedPointerOver"] = _hover;
+        r["ToggleButtonBackgroundCheckedPressed"] = _pressed;
+        UiHelpers.StyleButton(r, _text, UiHelpers.Transparent, _hover, _pressed);
+    }
+
+    // ---------- data ----------
+
+    /// <summary>Called by the list whenever the note changes anywhere (origin = whoever saved it).</summary>
+    public void Update(Note note, object? origin)
+    {
+        Note = note;
+        Timestamp.Text = UiHelpers.FormatTimestamp(note.Modified);
+
+        if (IsExpanded && origin != this && note.Rtf != _lastSavedRtf && !_dirty)
+        {
+            // Edited in the desktop note window while open here too: show the new text, keep the caret roughly in place.
+            int caret = InlineEditor.Document.Selection.StartPosition;
+            LoadEditor();
+            InlineEditor.Document.Selection.SetRange(caret, caret);
+        }
+        ApplyTheme();
+    }
+
+    /// <summary>Plain-text match used by the list's search box.</summary>
+    public bool Matches(string query) =>
+        string.IsNullOrWhiteSpace(query) || Note.PlainText.Contains(query.Trim(), StringComparison.CurrentCultureIgnoreCase);
+
+    public void SetQuery(string query)
+    {
+        if (_query == query) return;
+        _query = query;
+        RefreshPreview();
+    }
+
+    public void ApplyTheme()
+    {
+        bool dark = ThemeService.IsDark;
+        var c = Palette.Get(Note.Color, dark);
+        RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
+        _bg.Color = c.Body;
+        _strip.Color = c.Accent;
+        _stamp.Color = dark ? c.Accent : Palette.WithAlpha(c.Text, 0xB0);
+        _text.Color = c.Text;
+        _placeholder.Color = c.Placeholder;
+        _fold.Color = dark ? Palette.Hex("#5C5C5C") : UiHelpers.Darken(c.Body, 0.18);
+        _overlay.Color = Palette.WithAlpha(c.Overlay, 0x10);
+        _hover.Color = Palette.WithAlpha(c.Overlay, 0x18);
+        _pressed.Color = Palette.WithAlpha(c.Overlay, 0x28);
+        _checked.Color = Palette.WithAlpha(c.Overlay, 0x22);
+        _selection.Color = Palette.WithAlpha(c.Accent, 0x99);
+        if (IsExpanded)
+        {
+            _loadingEditor = true;
+            RichText.ApplyTextColor(InlineEditor, c.Text); // theme switched while editing
+            _loadingEditor = false;
+        }
+        RefreshPreview();
+    }
+
+    private void RefreshPreview()
+    {
+        bool empty = Note.IsEmpty;
+        Fold.Visibility = Note.IsOpen && !IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+        if (IsExpanded) return;
+
+        EmptyText.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        Preview.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        if (empty) return;
+
+        bool dark = ThemeService.IsDark;
+        string key = $"{dark}|{_query}|{Note.Color}|{Note.Rtf}";
+        if (key == _previewKey) return;
+        _previewKey = key;
+
+        var c = Palette.Get(Note.Color, dark);
+        RichText.Load(Preview, Note.Rtf);
+        Preview.IsReadOnly = false;
+        UiHelpers.ForceTextColor(Preview.Document, c.Text);
+        Preview.IsReadOnly = true;
+        if (!string.IsNullOrWhiteSpace(_query))
+            RichText.Highlight(Preview, _query,
+                dark ? Palette.Hex("#8A7300") : Palette.Hex("#FFD84D"),
+                dark ? Palette.Hex("#FFFFFF") : Palette.Hex("#000000"));
+    }
+
+    // ---------- expand / collapse (typing in the list) ----------
+
+    public void Expand()
+    {
+        if (IsExpanded) { InlineEditor.Focus(FocusState.Programmatic); return; }
+        Expanding?.Invoke(this);
+        IsExpanded = true;
+        Preview.Visibility = Visibility.Collapsed;
+        EmptyText.Visibility = Visibility.Collapsed;
+        Fold.Visibility = Visibility.Collapsed;
+        Timestamp.Visibility = Visibility.Collapsed;
+        InlineEditor.Visibility = Visibility.Visible;
+        InlineToolbar.Visibility = Visibility.Visible;
+        CardButtons.Visibility = Visibility.Visible;
+        PopOutButton.Visibility = Visibility.Visible;
+        HoverOverlay.Opacity = 0;
+        CardRoot.Opacity = 1;
+
+        LoadEditor();
+        InlineEditor.Document.GetText(TextGetOptions.None, out var all);
+        InlineEditor.Document.Selection.SetRange(all.Length, all.Length);
+        InlineEditor.Focus(FocusState.Programmatic);
+        StartBringIntoView();
+    }
+
+    /// <param name="deleteIfEmpty">False when the note is about to open on the desktop (popping out an empty note keeps it).</param>
+    public void Collapse(bool deleteIfEmpty = true)
+    {
+        if (!IsExpanded) return;
+        FlushInline();
+        IsExpanded = false;
+        InlineEditor.Visibility = Visibility.Collapsed;
+        InlineToolbar.Visibility = Visibility.Collapsed;
+        PopOutButton.Visibility = Visibility.Collapsed;
+        CardButtons.Visibility = _hovering ? Visibility.Visible : Visibility.Collapsed;
+        Timestamp.Visibility = _hovering ? Visibility.Collapsed : Visibility.Visible;
+        _previewKey = null;
+        RefreshPreview();
+
+        // Like closing an empty desktop note: an empty note that isn't on the desktop is thrown away.
+        if (deleteIfEmpty && Note.IsEmpty && !WindowManager.IsOpen(Note.Id))
+            NoteStore.Instance.Delete(Note.Id);
+        Collapsed?.Invoke(this);
+    }
+
+    private void LoadEditor()
+    {
+        _loadingEditor = true;
+        RichText.Load(InlineEditor, Note.Rtf, Palette.Get(Note.Color, ThemeService.IsDark).Text);
+        _lastSavedRtf = Note.Rtf;
+        _loadingEditor = false;
+        SyncToolbar();
+    }
+
+    private void InlineEditor_TextChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingEditor || !IsExpanded) return;
+        ScheduleSave();
+    }
+
+    private void ScheduleSave()
+    {
+        _dirty = true;
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
+
+    private void FlushInline()
+    {
+        _saveTimer.Stop();
+        if (_dirty) SaveInline();
+    }
+
+    private void SaveInline()
+    {
+        if (!_dirty) return;
+        var (rtf, plain) = RichText.Read(InlineEditor);
+        _dirty = false;
+        if (rtf == _lastSavedRtf) return;
+        _lastSavedRtf = rtf;
+        NoteStore.Instance.Mutate(Note.Id, n => { n.Rtf = rtf; n.PlainText = plain; }, this);
+    }
+
+    private void InlineEditor_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape) { e.Handled = true; Collapse(); }
+    }
+
+    private void DoneButton_Click(object sender, RoutedEventArgs e) => Collapse();
+
+    private void PopOutButton_Click(object sender, RoutedEventArgs e) => OpenOnDesktop();
+
+    /// <summary>
+    /// Opens this note as a desktop note with focus. Queued so it runs after the list has finished handling the
+    /// click; otherwise the list takes the focus back and the note opens in its unfocused state.
+    /// </summary>
+    private void OpenOnDesktop()
+    {
+        string id = Note.Id;
+        Collapse(deleteIfEmpty: false);
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => WindowManager.OpenNote(id));
+    }
+
+    // ---------- inline formatting ----------
+
+    private void Bold_Click(object sender, RoutedEventArgs e) => Format(RichText.ToggleBold);
+    private void Italic_Click(object sender, RoutedEventArgs e) => Format(RichText.ToggleItalic);
+    private void Underline_Click(object sender, RoutedEventArgs e) => Format(RichText.ToggleUnderline);
+    private void Strike_Click(object sender, RoutedEventArgs e) => Format(RichText.ToggleStrikethrough);
+    private void Bullets_Click(object sender, RoutedEventArgs e) => Format(RichText.ToggleBullets);
+
+    private void Format(Action<RichEditBox> apply)
+    {
+        apply(InlineEditor);
+        SyncToolbar();
+        ScheduleSave();
+        InlineEditor.Focus(FocusState.Programmatic);
+    }
+
+    private void InlineEditor_SelectionChanged(object sender, RoutedEventArgs e) => SyncToolbar();
+
+    private void SyncToolbar() =>
+        RichText.SyncToggles(InlineEditor, BoldButton, ItalicButton, UnderlineButton, StrikeButton, BulletButton);
+
+    /// <summary>Widest an image may be inside the inline editor (falls back to the card's width before layout).</summary>
+    private double InlineImageWidth =>
+        (InlineEditor.ActualWidth > 0 ? InlineEditor.ActualWidth : Math.Max(ActualWidth, 280)) - 24;
+
+    private void InlineEditor_Paste(object sender, TextControlPasteEventArgs e) =>
+        RichText.HandlePaste(InlineEditor, e, () => InlineImageWidth, ScheduleSave);
+
+    private async void Image_Click(object sender, RoutedEventArgs e)
+    {
+        var picker = new Windows.Storage.Pickers.FileOpenPicker
+        {
+            SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.PicturesLibrary,
+        };
+        foreach (var ext in new[] { ".png", ".jpg", ".jpeg", ".gif", ".bmp" }) picker.FileTypeFilter.Add(ext);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WindowManager.ListWindowHandle);
+        var file = await picker.PickSingleFileAsync();
+        if (file == null || !IsExpanded) return;
+        using var stream = await file.OpenReadAsync();
+        await RichText.InsertImageAsync(InlineEditor, stream, InlineImageWidth);
+        ScheduleSave();
+        InlineEditor.Focus(FocusState.Programmatic);
+    }
+
+    private async void Screenshot_Click(object sender, RoutedEventArgs e)
+    {
+        using var shot = await ScreenClip.CaptureAsync();
+        if (shot == null || !IsExpanded) return;
+        await RichText.InsertImageAsync(InlineEditor, shot, InlineImageWidth);
+        ScheduleSave();
+        InlineEditor.Focus(FocusState.Programmatic);
+    }
+
+    // ---------- hover / press ----------
+
+    private void Card_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _hovering = true;
+        if (IsExpanded) return;
+        HoverOverlay.Opacity = 1;
+        Timestamp.Visibility = Visibility.Collapsed;
+        CardButtons.Visibility = Visibility.Visible;
+    }
+
+    private void Card_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _hovering = false;
+        if (IsExpanded) return;
+        HoverOverlay.Opacity = 0;
+        Timestamp.Visibility = Visibility.Visible;
+        CardButtons.Visibility = Visibility.Collapsed;
+        SetPressed(false);
+    }
+
+    private void Card_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (IsExpanded || !e.GetCurrentPoint(CardRoot).Properties.IsLeftButtonPressed) return;
+        SetPressed(true);
+    }
+
+    private void Card_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_pressedDown || IsExpanded) return;
+        SetPressed(false);
+        if (NoteStore.Instance.EditInList) Expand();
+        else OpenOnDesktop();
+    }
+
+    private void Card_PointerCaptureLost(object sender, PointerRoutedEventArgs e) => SetPressed(false);
+
+    private void SetPressed(bool pressed)
+    {
+        _pressedDown = pressed;
+        CardRoot.Opacity = pressed ? 0.6 : 1;
+    }
+
+    // ---------- … menu ----------
+
+    private void MoreButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+
+        var colors = new MenuFlyoutSubItem { Text = "Color", Icon = new FontIcon { Glyph = "" } };
+        foreach (var name in Palette.Names)
+        {
+            var swatch = Palette.Get(name, ThemeService.IsDark).Accent;
+            var item = new RadioMenuFlyoutItem
+            {
+                Text = name,
+                GroupName = "NoteColor",
+                IsChecked = name == Note.Color,
+                Icon = new FontIcon { Glyph = "■", FontFamily = new FontFamily("Segoe UI"), Foreground = new SolidColorBrush(swatch) },
+            };
+            item.Click += (_, _) =>
+            {
+                NoteStore.Instance.SetSetting("lastColor", name);
+                NoteStore.Instance.Mutate(Note.Id, n => n.Color = name, this, touchModified: false);
+            };
+            colors.Items.Add(item);
+        }
+        menu.Items.Add(colors);
+
+        bool open = WindowManager.IsOpen(Note.Id);
+        var openClose = new MenuFlyoutItem
+        {
+            Text = open ? "Close note" : "Open note",
+            Icon = new FontIcon { Glyph = open ? "" : "" },
+        };
+        openClose.Click += (_, _) =>
+        {
+            if (WindowManager.IsOpen(Note.Id)) WindowManager.CloseNote(Note.Id);
+            else OpenOnDesktop();
+        };
+        menu.Items.Add(openClose);
+
+        var delete = new MenuFlyoutItem { Text = "Delete note", Icon = new FontIcon { Glyph = "" } };
+        delete.Click += async (_, _) =>
+        {
+            _saveTimer.Stop();
+            _dirty = false;
+            await WindowManager.DeleteNoteAsync(Note.Id, XamlRoot);
+        };
+        menu.Items.Add(delete);
+        menu.ShowAt(MoreButton);
+    }
+}

@@ -1,0 +1,174 @@
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
+
+namespace StickyNotes.Services;
+
+/// <summary>Formatting, load/save, paste and image helpers shared by the note window and the list's inline editor.</summary>
+public static partial class RichText
+{
+    // The editor's RTF ends "\par\r\n}\r\n\0"; allow whitespace and NULs around the closing brace.
+    [System.Text.RegularExpressions.GeneratedRegex(@"\\par[\s\0]*\}[\s\0]*\z")]
+    private static partial System.Text.RegularExpressions.Regex TrailingParRegex();
+
+    /// <summary>
+    /// Loads RTF into an editor. Pass <paramref name="textColor"/> for an editor that is already on screen: text
+    /// loaded into a live editor gets the "automatic" colour, which the editor draws black regardless of theme.
+    /// </summary>
+    public static void Load(RichEditBox editor, string rtf, Windows.UI.Color? textColor = null)
+    {
+        LoadCore(editor, rtf);
+        if (textColor is { } c) ApplyTextColor(editor, c);
+        editor.Document.ClearUndoRedoHistory();
+    }
+
+    /// <summary>Gives every run, and text typed at the caret, an explicit colour (stripped again when saving).</summary>
+    public static void ApplyTextColor(RichEditBox editor, Windows.UI.Color color)
+    {
+        bool ro = editor.IsReadOnly;
+        editor.IsReadOnly = false;
+        UiHelpers.ForceTextColor(editor.Document, color);
+        var sel = editor.Document.Selection;
+        if (sel.Length == 0) sel.CharacterFormat.ForegroundColor = color;
+        editor.IsReadOnly = ro;
+    }
+
+    private static void LoadCore(RichEditBox editor, string rtf)
+    {
+        bool ro = editor.IsReadOnly;
+        editor.IsReadOnly = false;
+        // The editor writes the document's final paragraph mark as a trailing \par; read back, that \par becomes an
+        // extra empty line (one more per save/load cycle). Drop it: the editor supplies the final mark itself.
+        if (!string.IsNullOrEmpty(rtf)) rtf = TrailingParRegex().Replace(UiHelpers.StripTextColors(rtf), "}");
+        editor.Document.SetText(TextSetOptions.FormatRtf, string.IsNullOrEmpty(rtf) ? "" : rtf);
+        editor.Document.ClearUndoRedoHistory();
+        editor.IsReadOnly = ro;
+    }
+
+    public static (string Rtf, string Plain) Read(RichEditBox editor)
+    {
+        editor.Document.GetText(TextGetOptions.FormatRtf, out var rtf);
+        editor.Document.GetText(TextGetOptions.UseCrlf, out var plain);
+        return (UiHelpers.StripTextColors(rtf), plain.TrimEnd('\r', '\n'));
+    }
+
+    // ---------- formatting ----------
+
+    public static void ToggleBold(RichEditBox e) => e.Document.Selection.CharacterFormat.Bold = FormatEffect.Toggle;
+    public static void ToggleItalic(RichEditBox e) => e.Document.Selection.CharacterFormat.Italic = FormatEffect.Toggle;
+    public static void ToggleStrikethrough(RichEditBox e) => e.Document.Selection.CharacterFormat.Strikethrough = FormatEffect.Toggle;
+
+    public static void ToggleUnderline(RichEditBox e)
+    {
+        var f = e.Document.Selection.CharacterFormat;
+        f.Underline = f.Underline is UnderlineType.None or UnderlineType.Undefined ? UnderlineType.Single : UnderlineType.None;
+    }
+
+    public static void ToggleBullets(RichEditBox e)
+    {
+        var p = e.Document.Selection.ParagraphFormat;
+        p.ListType = p.ListType == MarkerType.Bullet ? MarkerType.None : MarkerType.Bullet;
+    }
+
+    /// <summary>Reflects the formatting at the caret in toolbar toggles (bold, italic, underline, strike, bullets).</summary>
+    public static void SyncToggles(RichEditBox e, ToggleButton bold, ToggleButton italic, ToggleButton underline, ToggleButton strike, ToggleButton bullets)
+    {
+        var sel = e.Document.Selection;
+        var f = sel.CharacterFormat;
+        bold.IsChecked = f.Bold == FormatEffect.On;
+        italic.IsChecked = f.Italic == FormatEffect.On;
+        underline.IsChecked = f.Underline is not (UnderlineType.None or UnderlineType.Undefined);
+        strike.IsChecked = f.Strikethrough == FormatEffect.On;
+        bullets.IsChecked = sel.ParagraphFormat.ListType == MarkerType.Bullet;
+    }
+
+    // ---------- images ----------
+
+    /// <summary>Inserts an image at the caret as PNG, scaled down to <paramref name="maxWidth"/> DIPs.</summary>
+    public static async Task InsertImageAsync(RichEditBox editor, IRandomAccessStream stream, double maxWidth)
+    {
+        // Re-encode as PNG: the editor silently drops some formats (e.g. clipboard DIBs), and PNG keeps RTF lossless.
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+        var png = new InMemoryRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, png);
+        encoder.SetSoftwareBitmap(bitmap);
+        await encoder.FlushAsync();
+        png.Seek(0);
+
+        double w = bitmap.PixelWidth, h = bitmap.PixelHeight;
+        double max = Math.Max(60, maxWidth);
+        if (w > max) { h = h * max / w; w = max; }
+        var sel = editor.Document.Selection;
+        sel.InsertImage((int)w, (int)h, (int)h, VerticalCharacterAlignment.Baseline, "Image", png);
+        sel.Collapse(false);
+    }
+
+    // ---------- paste ----------
+
+    /// <summary>
+    /// Paste keeps basic formatting, bullets and pictures but adopts the note's font, size and theme colour.
+    /// A bitmap on the clipboard (e.g. from Win+Shift+S) is inserted as an image. Calls <paramref name="changed"/> afterwards.
+    /// </summary>
+    public static async void HandlePaste(RichEditBox editor, TextControlPasteEventArgs e, Func<double> maxImageWidth, Action changed)
+    {
+        var data = Clipboard.GetContent();
+        bool hasRtf = data.Contains(StandardDataFormats.Rtf);
+        bool hasBitmap = data.Contains(StandardDataFormats.Bitmap);
+        bool hasText = data.Contains(StandardDataFormats.Text);
+        if (!hasRtf && !hasBitmap && !hasText) return; // let the editor do whatever it can
+        e.Handled = true; // must be set before the first await
+
+        try
+        {
+            var sel = editor.Document.Selection;
+            if (hasRtf)
+            {
+                sel.SetText(TextSetOptions.FormatRtf, UiHelpers.CleanPastedRtf(await data.GetRtfAsync()));
+                sel.Collapse(false);
+            }
+            else if (hasBitmap)
+            {
+                var reference = await data.GetBitmapAsync();
+                using var stream = await reference.OpenReadAsync();
+                await InsertImageAsync(editor, stream, maxImageWidth());
+            }
+            else
+            {
+                var text = await data.GetTextAsync();
+                sel.SetText(TextSetOptions.None, text.Replace("\r\n", "\r").Replace('\n', '\r'));
+                sel.Collapse(false);
+            }
+            changed();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Paste", ex);
+        }
+    }
+
+    // ---------- search highlight ----------
+
+    /// <summary>Gives every occurrence of <paramref name="query"/> a highlight background (read-only previews only).</summary>
+    public static void Highlight(RichEditBox editor, string query, Windows.UI.Color background, Windows.UI.Color foreground)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return;
+        query = query.Trim();
+        bool ro = editor.IsReadOnly;
+        editor.IsReadOnly = false;
+        var doc = editor.Document;
+        doc.GetText(TextGetOptions.None, out var all);
+        var range = doc.GetRange(0, 0);
+        int guard = 0;
+        while (guard++ < 500 && range.FindText(query, all.Length, FindOptions.None) > 0)
+        {
+            range.CharacterFormat.BackgroundColor = background;
+            range.CharacterFormat.ForegroundColor = foreground;
+            range.Collapse(false);
+        }
+        editor.IsReadOnly = ro;
+    }
+}

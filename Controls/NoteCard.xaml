@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="StickyNotes.Controls.NoteCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid x:Name="CardRoot" MinHeight="64"
+          PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
+          PointerPressed="Card_PointerPressed" PointerReleased="Card_PointerReleased"
+          PointerCaptureLost="Card_PointerCaptureLost">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="4" />
+            <RowDefinition Height="22" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border x:Name="HoverOverlay" Grid.RowSpan="4" Opacity="0" />
+        <Border x:Name="Strip" Grid.Row="0" />
+
+        <TextBlock x:Name="Timestamp" Grid.Row="1" FontSize="11" HorizontalAlignment="Right"
+                   VerticalAlignment="Bottom" Margin="0,0,10,0" />
+        <StackPanel x:Name="CardButtons" Grid.Row="1" Grid.RowSpan="2" Orientation="Horizontal"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,2,0" Visibility="Collapsed">
+            <Button x:Name="MoreButton" Width="34" Height="26" Padding="0" CornerRadius="2" BorderThickness="0"
+                    ToolTipService.ToolTip="More options" Click="MoreButton_Click">
+                <FontIcon Glyph="&#xE712;" FontSize="13" />
+            </Button>
+            <Button x:Name="PopOutButton" Width="34" Height="26" Padding="0" CornerRadius="2" BorderThickness="0"
+                    Visibility="Collapsed" ToolTipService.ToolTip="Open on the desktop" Click="PopOutButton_Click">
+                <FontIcon Glyph="&#xE8A7;" FontSize="13" />
+            </Button>
+        </StackPanel>
+
+        <!-- Read-only preview (collapsed card). -->
+        <RichEditBox x:Name="Preview" Grid.Row="2"
+                     IsReadOnly="True" IsHitTestVisible="False" IsTabStop="False"
+                     FontSize="14" BorderThickness="0" Padding="0" MinHeight="0" MaxHeight="64"
+                     Margin="10,0,22,12" TextWrapping="Wrap" />
+        <TextBlock x:Name="EmptyText" Grid.Row="2" Text="Take a note..." FontSize="14"
+                   Margin="10,0,22,12" Visibility="Collapsed" />
+
+        <!-- Inline editor (expanded card). -->
+        <RichEditBox x:Name="InlineEditor" Grid.Row="2" Visibility="Collapsed"
+                     PlaceholderText="Take a note..." FontSize="{StaticResource NoteFontSize}" BorderThickness="0" CornerRadius="0"
+                     Padding="10,2,10,8" MinHeight="150" MaxHeight="420" TextWrapping="Wrap"
+                     TextChanged="InlineEditor_TextChanged" SelectionChanged="InlineEditor_SelectionChanged"
+                     Paste="InlineEditor_Paste" KeyDown="InlineEditor_KeyDown" />
+
+        <!-- Formatting buttons in the * column, ✓ in its own column so they can never crowd each other. -->
+        <Grid x:Name="InlineToolbar" Grid.Row="3" Visibility="Collapsed" Margin="4,0,4,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <ToggleButton x:Name="BoldButton" Style="{StaticResource NoteToolbarToggle}" Click="Bold_Click" ToolTipService.ToolTip="Bold (Ctrl+B)">
+                    <FontIcon Glyph="&#xE8DD;" FontSize="13" />
+                </ToggleButton>
+                <ToggleButton x:Name="ItalicButton" Style="{StaticResource NoteToolbarToggle}" Click="Italic_Click" ToolTipService.ToolTip="Italic (Ctrl+I)">
+                    <FontIcon Glyph="&#xE8DB;" FontSize="13" />
+                </ToggleButton>
+                <ToggleButton x:Name="UnderlineButton" Style="{StaticResource NoteToolbarToggle}" Click="Underline_Click" ToolTipService.ToolTip="Underline (Ctrl+U)">
+                    <FontIcon Glyph="&#xE8DC;" FontSize="13" />
+                </ToggleButton>
+                <ToggleButton x:Name="StrikeButton" Style="{StaticResource NoteToolbarToggle}" Click="Strike_Click" ToolTipService.ToolTip="Strikethrough">
+                    <FontIcon Glyph="&#xEDE0;" FontSize="13" />
+                </ToggleButton>
+                <ToggleButton x:Name="BulletButton" Style="{StaticResource NoteToolbarToggle}" Click="Bullets_Click" ToolTipService.ToolTip="Toggle bullets">
+                    <FontIcon Glyph="&#xE8FD;" FontSize="13" />
+                </ToggleButton>
+                <Button x:Name="ImageButton" Style="{StaticResource NoteToolbarButton}" Click="Image_Click" ToolTipService.ToolTip="Add image">
+                    <FontIcon Glyph="&#xEB9F;" FontSize="14" />
+                </Button>
+                <Button x:Name="ScreenshotButton" Style="{StaticResource NoteToolbarButton}" Click="Screenshot_Click" ToolTipService.ToolTip="Add a screenshot">
+                    <FontIcon Glyph="&#xE722;" FontSize="14" />
+                </Button>
+            </StackPanel>
+            <Button x:Name="DoneButton" Grid.Column="1" Style="{StaticResource NoteToolbarButton}" Margin="8,0,0,0"
+                    Click="DoneButton_Click" ToolTipService.ToolTip="Done (Esc)">
+                <FontIcon Glyph="&#xE73E;" FontSize="14" />
+            </Button>
+        </Grid>
+
+        <!-- Folded corner: shown while the note is open on the desktop. -->
+        <Polygon x:Name="Fold" Grid.Row="2" Points="14,0 14,14 0,14"
+                 HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+    </Grid>
+</UserControl>

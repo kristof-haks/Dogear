@@ -1,0 +1,15 @@
+# Build output
+bin/
+obj/
+*.binlog
+
+# IDE / user-specific files
+.vs/
+.vscode/
+*.user
+*.suo
+*.rsuser
+
+# OS clutter
+Thumbs.db
+Desktop.ini

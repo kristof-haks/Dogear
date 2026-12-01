@@ -1,0 +1,32 @@
+namespace StickyNotes.Models;
+
+/// <summary>A single sticky note. Bounds are physical pixels on the virtual desktop; 0 width means "not placed yet".</summary>
+public sealed class Note
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Rtf { get; set; } = "";
+    public string PlainText { get; set; } = "";
+    public string Color { get; set; } = "Yellow";
+    public int X { get; set; }
+    public int Y { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public bool IsOpen { get; set; }
+    public bool IsPinned { get; set; }
+    public DateTime Created { get; set; } = DateTime.UtcNow;
+    public DateTime Modified { get; set; } = DateTime.UtcNow;
+
+    public bool HasBounds => Width > 0 && Height > 0;
+
+    public Note Clone() => (Note)MemberwiseClone();
+
+    public void CopyFrom(Note o)
+    {
+        (Rtf, PlainText, Color) = (o.Rtf, o.PlainText, o.Color);
+        (X, Y, Width, Height) = (o.X, o.Y, o.Width, o.Height);
+        (IsOpen, IsPinned, Created, Modified) = (o.IsOpen, o.IsPinned, o.Created, o.Modified);
+    }
+
+    /// <summary>True when the note has no text and no embedded pictures.</summary>
+    public bool IsEmpty => string.IsNullOrWhiteSpace(PlainText) && !Rtf.Contains("\\pict", StringComparison.Ordinal);
+}
