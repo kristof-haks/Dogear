@@ -33,6 +33,7 @@ public sealed partial class NoteWindow : Window
     private readonly IntPtr _hwnd;
     private readonly DispatcherQueueTimer _saveTimer;
     private readonly DispatcherQueueTimer _boundsTimer;
+    private readonly DispatcherQueueTimer _toolbarTimer;
     private bool _loading;
     private bool _dirty;
     private bool _closed;
@@ -74,8 +75,23 @@ public sealed partial class NoteWindow : Window
 
         ApplyPin();
         Root.Loaded += (_, _) => UiHelpers.NameButtonsFromTooltips(Root);
+        SetHeaderOpen(true); // opens focused; no transitions yet, so this doesn't animate
         UiHelpers.FadeOnShowHide(HeaderButtons);
-        UiHelpers.FadeOnShowHide(Toolbar);
+        // The toolbar fades via its contents and only collapses once the header has finished sliding (see OnActivated).
+        foreach (var part in new UIElement[] { FormatButtons, ToolbarSeparator })
+            part.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(140) };
+        _toolbarTimer = DispatcherQueue.CreateTimer();
+        _toolbarTimer.Interval = HeaderSlide + TimeSpan.FromMilliseconds(150);
+        _toolbarTimer.IsRepeating = false;
+        _toolbarTimer.Tick += (_, _) =>
+        {
+            if (_headerOpen) return;
+            // Re-laying out the editor with its slide transition attached replays the slide from the old offset
+            // (the text drops, then glides back), so detach it first; OnActivated re-attaches it for the next slide.
+            Editor.TranslationTransition = null;
+            Toolbar.Visibility = Visibility.Collapsed;
+            Editor.Padding = EditorPadding(open: false);
+        };
 
         Activated += OnActivated;
         AppWindow.Changed += OnAppWindowChanged;
@@ -212,7 +228,7 @@ public sealed partial class NoteWindow : Window
         ToolbarSeparator.Background = _separator;
 
         // Header buttons (lightweight styling: these keys override the Button template's theme resources).
-        var hr = Header.Resources;
+        var hr = HeaderButtons.Resources;
         hr["ButtonBackground"] = _transparent;
         hr["ButtonBackgroundPointerOver"] = _headerHover;
         hr["ButtonBackgroundPressed"] = _headerPressed;
@@ -335,13 +351,53 @@ public sealed partial class NoteWindow : Window
 
     // ---------- focus state ----------
 
+    private static readonly TimeSpan HeaderSlide = TimeSpan.FromMilliseconds(200);
+    private bool _headerOpen = true;
+
+    /// <summary>
+    /// Full header (focused) or thin strip. The editor's layout never moves: it always starts under the strip and is
+    /// pushed down by a render offset (Translation) while the header is open. Moving or resizing the editor in layout
+    /// instead makes its text flash out of place for a frame or two, because the text is drawn on its own surface
+    /// that is re-positioned late. So the editor always spans the toolbar row, and the toolbar's space (plus the
+    /// offset) is reserved with bottom padding. When closing, the padding is only removed (by _toolbarTimer) after
+    /// the slide has finished, while the toolbar's contents fade out.
+    /// </summary>
+    private void SetHeaderOpen(bool open)
+    {
+        double full = (double)Application.Current.Resources["NoteHeaderHeight"];
+        float lift = (float)(full - StripHeight);
+        Editor.Translation = new System.Numerics.Vector3(0, open ? lift : 0, 0);
+        _toolbarTimer?.Stop();
+        if (open)
+        {
+            Editor.Padding = EditorPadding(open: true);
+            Toolbar.Visibility = Visibility.Visible;
+        }
+        else _toolbarTimer?.Start();
+        FormatButtons.Opacity = ToolbarSeparator.Opacity = open ? 1 : 0;
+        FormatButtons.IsHitTestVisible = open;
+        HeaderFill.Scale = new System.Numerics.Vector3(1, open ? 1 : (float)(StripHeight / full), 1);
+    }
+
+    /// <summary>Editor padding: the base 13,14,13,10, plus (when open) the toolbar and the editor's downward offset.</summary>
+    private static Thickness EditorPadding(bool open)
+    {
+        var res = Application.Current.Resources;
+        double reserved = open ? (double)res["NoteHeaderHeight"] - StripHeight + (double)res["NoteToolbarHeight"] : 0;
+        return new Thickness(13, 14, 13, 10 + reserved);
+    }
+
     private void OnActivated(object sender, WindowActivatedEventArgs args)
     {
         bool active = args.WindowActivationState != WindowActivationState.Deactivated;
-        double height = active ? (double)Application.Current.Resources["NoteHeaderHeight"] : StripHeight;
         // The text glides up under the thin strip when the note isn't focused, and back down when it is.
-        UiHelpers.AnimateTo(Header, "Height", height, 160);
-        UiHelpers.AnimateTo(HeaderFill, "Height", height, 160);
+        if (active != _headerOpen)
+        {
+            _headerOpen = active;
+            Editor.TranslationTransition ??= new Vector3Transition { Duration = HeaderSlide };
+            HeaderFill.ScaleTransition ??= new Vector3Transition { Duration = HeaderSlide };
+            SetHeaderOpen(active);
+        }
         _active = active;
         // Blend between the header colour and the (deeper) strip colour as it grows or shrinks.
         // The brush keeps the final colour itself (not held by the animation), so a later colour change still applies.
@@ -351,7 +407,7 @@ public sealed partial class NoteWindow : Window
         {
             From = from,
             To = _headerFill.Color,
-            Duration = TimeSpan.FromMilliseconds(160),
+            Duration = HeaderSlide,
             EnableDependentAnimation = true,
             FillBehavior = Microsoft.UI.Xaml.Media.Animation.FillBehavior.Stop,
         };
@@ -361,7 +417,6 @@ public sealed partial class NoteWindow : Window
         sb.Children.Add(fade);
         sb.Begin();
         HeaderButtons.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-        Toolbar.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
 
         if (active)
         {

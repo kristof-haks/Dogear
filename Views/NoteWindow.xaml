@@ -12,40 +12,15 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Header: full colour bar when focused, thin colour strip when not (the text moves up with it). -->
-        <Grid x:Name="Header" Grid.Row="0" Height="{StaticResource NoteHeaderHeight}">
-            <Border x:Name="HeaderFill" VerticalAlignment="Top" Height="{StaticResource NoteHeaderHeight}" />
-            <Grid x:Name="HeaderButtons">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Button x:Name="NewButton" Grid.Column="0" Style="{StaticResource NoteHeaderButton}"
-                        ToolTipService.ToolTip="New note (Ctrl+N)" Click="NewButton_Click">
-                    <FontIcon Glyph="&#xE710;" FontSize="14" />
-                </Button>
-                <!-- Keep on top: outline pin when off, filled pin when on. -->
-                <Button x:Name="PinButton" Grid.Column="1" Style="{StaticResource NoteHeaderButton}" Width="40"
-                        ToolTipService.ToolTip="Keep on top" Click="PinButton_Click">
-                    <FontIcon x:Name="PinIcon" Glyph="&#xE718;" FontSize="13" />
-                </Button>
-                <!-- Drag region (registered as the window's caption area). Sits between the buttons. -->
-                <Border x:Name="DragArea" Grid.Column="2" Background="Transparent" />
-                <Button x:Name="MenuButton" Grid.Column="3" Style="{StaticResource NoteHeaderButton}"
-                        ToolTipService.ToolTip="Menu" Click="MenuButton_Click">
-                    <FontIcon Glyph="&#xE712;" FontSize="14" />
-                </Button>
-                <Button x:Name="CloseButton" Grid.Column="4" Style="{StaticResource NoteHeaderButton}"
-                        ToolTipService.ToolTip="Close note (Ctrl+W)" Click="CloseButton_Click">
-                    <FontIcon Glyph="&#xE8BB;" FontSize="12" />
-                </Button>
-            </Grid>
-        </Grid>
+        <!-- Header: full colour bar when focused, thin colour strip when not (the text moves up with it).
+             Header only reserves the space; the fill and buttons are overlays so the change can be animated on the
+             compositor (the fill scales, the editor slides) instead of re-laying out every frame. -->
+        <Grid x:Name="Header" Grid.Row="0" Height="8" />
+        <Border x:Name="HeaderFill" Grid.RowSpan="3" VerticalAlignment="Top" Height="{StaticResource NoteHeaderHeight}" />
 
-        <RichEditBox x:Name="Editor" Grid.Row="1"
+        <!-- Spans the toolbar row too, so showing/hiding the toolbar never resizes the editor (its text flashes out of
+             place for a frame when it is resized). The toolbar's space is reserved with bottom padding instead. -->
+        <RichEditBox x:Name="Editor" Grid.Row="1" Grid.RowSpan="2"
                      PlaceholderText="Take a note..."
                      FontSize="{StaticResource NoteFontSize}"
                      Padding="13,14,13,10"
@@ -91,6 +66,36 @@
                     <FontIcon Glyph="&#xE722;" FontSize="15" />
                 </Button>
             </StackPanel>
+        </Grid>
+
+        <!-- Header buttons (focused only), above the editor. -->
+        <Grid x:Name="HeaderButtons" Grid.RowSpan="3" VerticalAlignment="Top" Height="{StaticResource NoteHeaderHeight}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="NewButton" Grid.Column="0" Style="{StaticResource NoteHeaderButton}"
+                    ToolTipService.ToolTip="New note (Ctrl+N)" Click="NewButton_Click">
+                <FontIcon Glyph="&#xE710;" FontSize="14" />
+            </Button>
+            <!-- Keep on top: outline pin when off, filled pin when on. -->
+            <Button x:Name="PinButton" Grid.Column="1" Style="{StaticResource NoteHeaderButton}" Width="40"
+                    ToolTipService.ToolTip="Keep on top" Click="PinButton_Click">
+                <FontIcon x:Name="PinIcon" Glyph="&#xE718;" FontSize="13" />
+            </Button>
+            <!-- Drag region (registered as the window's caption area). Sits between the buttons. -->
+            <Border x:Name="DragArea" Grid.Column="2" Background="Transparent" />
+            <Button x:Name="MenuButton" Grid.Column="3" Style="{StaticResource NoteHeaderButton}"
+                    ToolTipService.ToolTip="Menu" Click="MenuButton_Click">
+                <FontIcon Glyph="&#xE712;" FontSize="14" />
+            </Button>
+            <Button x:Name="CloseButton" Grid.Column="4" Style="{StaticResource NoteHeaderButton}"
+                    ToolTipService.ToolTip="Close note (Ctrl+W)" Click="CloseButton_Click">
+                <FontIcon Glyph="&#xE8BB;" FontSize="12" />
+            </Button>
         </Grid>
 
         <!-- "…" menu: slides down over the header. Clicking anywhere else dismisses it. -->
