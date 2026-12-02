@@ -49,6 +49,12 @@ public sealed partial class NoteCard : UserControl
         Note = note;
         InitializeComponent();
 
+        // Ease hover, press, expand and collapse instead of switching instantly.
+        HoverOverlay.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(120) };
+        CardRoot.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(100) };
+        foreach (var e in new UIElement[] { CardButtons, Timestamp, Preview, EmptyText, Fold, InlineEditor, InlineToolbar })
+            UiHelpers.FadeOnShowHide(e, showMs: 140, hideMs: 90);
+
         CardRoot.Background = _bg;
         Strip.Background = _strip;
         Timestamp.Foreground = _stamp;

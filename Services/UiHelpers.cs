@@ -135,6 +135,41 @@ public static partial class UiHelpers
         foreach (var b in buttons) b.Width = width;
     }
 
+    /// <summary>Fades the element in when it becomes Visible and out when it's Collapsed, instead of popping.</summary>
+    public static void FadeOnShowHide(UIElement element, int showMs = 150, int hideMs = 100)
+    {
+        var compositor = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element).Compositor;
+        Microsoft.UI.Composition.ScalarKeyFrameAnimation Fade(float from, float to, int ms)
+        {
+            var a = compositor.CreateScalarKeyFrameAnimation();
+            a.Target = "Opacity";
+            a.InsertKeyFrame(0, from);
+            a.InsertKeyFrame(1, to);
+            a.Duration = TimeSpan.FromMilliseconds(ms);
+            return a;
+        }
+        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetImplicitShowAnimation(element, Fade(0, 1, showMs));
+        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetImplicitHideAnimation(element, Fade(1, 0, hideMs));
+    }
+
+    /// <summary>Eases a layout property (e.g. Height) from its current value to <paramref name="to"/>.</summary>
+    public static Microsoft.UI.Xaml.Media.Animation.Storyboard AnimateTo(DependencyObject target, string property, double to, int ms)
+    {
+        var anim = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            To = to,
+            Duration = TimeSpan.FromMilliseconds(ms),
+            EnableDependentAnimation = true,
+            EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut },
+        };
+        var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(anim, target);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(anim, property);
+        sb.Children.Add(anim);
+        sb.Begin();
+        return sb;
+    }
+
     public static Windows.UI.Color Darken(Windows.UI.Color c, double amount) => Windows.UI.Color.FromArgb(c.A,
         (byte)(c.R * (1 - amount)), (byte)(c.G * (1 - amount)), (byte)(c.B * (1 - amount)));
 

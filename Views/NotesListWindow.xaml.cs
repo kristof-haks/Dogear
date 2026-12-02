@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using StickyNotes.Controls;
 using StickyNotes.Interop;
 using StickyNotes.Models;
@@ -76,6 +77,15 @@ public sealed partial class NotesListWindow : Window
 
         ApplyTheme();
         LoadNotes();
+        // Cards slide into place when others are added, removed, filtered, grow or shrink. Set after the first
+        // load so opening the list doesn't animate every card in.
+        CardsPanel.ChildrenTransitions = new TransitionCollection
+        {
+            new AddDeleteThemeTransition(),
+            new RepositionThemeTransition(),
+        };
+        UiHelpers.FadeOnShowHide(MainPage, showMs: 160, hideMs: 60);
+        UiHelpers.FadeOnShowHide(SettingsPage, showMs: 160, hideMs: 60);
         Root.Loaded += (_, _) => UiHelpers.NameButtonsFromTooltips(Root);
 
         NoteStore.Instance.NoteChanged += OnNoteChanged;

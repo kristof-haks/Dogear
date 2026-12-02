@@ -44,6 +44,8 @@ public sealed partial class NoteWindow : Window
     private readonly SolidColorBrush _tbFg = new(), _tbHover = new(), _tbPressed = new(), _tbChecked = new(), _tbCheckedHover = new();
     private readonly SolidColorBrush _menuBg = new(), _menuFg = new(), _menuHover = new(), _menuPressed = new();
     private readonly SolidColorBrush _strip = new(); // unfocused colour strip
+    private readonly SolidColorBrush _headerFill = new(); // the header bar's own fill, blended between _header and _strip
+    private bool _active;
     private readonly SolidColorBrush _transparent = new(Colors.Transparent);
 
     public NoteWindow(Note note, AppWindow? anchor = null)
@@ -72,6 +74,8 @@ public sealed partial class NoteWindow : Window
 
         ApplyPin();
         Root.Loaded += (_, _) => UiHelpers.NameButtonsFromTooltips(Root);
+        UiHelpers.FadeOnShowHide(HeaderButtons);
+        UiHelpers.FadeOnShowHide(Toolbar);
 
         Activated += OnActivated;
         AppWindow.Changed += OnAppWindowChanged;
@@ -204,7 +208,7 @@ public sealed partial class NoteWindow : Window
     private void SetupResources()
     {
         Root.Background = _body;
-        HeaderFill.Background = _header;
+        HeaderFill.Background = _headerFill;
         ToolbarSeparator.Background = _separator;
 
         // Header buttons (lightweight styling: these keys override the Button template's theme resources).
@@ -292,6 +296,7 @@ public sealed partial class NoteWindow : Window
         _header.Color = c.Header;
         // Light pastels are too close to the body for a thin strip to read; deepen the strip a little.
         _strip.Color = dark ? c.Header : UiHelpers.Darken(c.Header, Note.Color == "Charcoal" ? 0 : 0.14);
+        _headerFill.Color = _active ? _header.Color : _strip.Color;
         _glyph.Color = c.Glyph;
         var headerOverlay = Note.Color == "Charcoal" ? Color.FromArgb(255, 255, 255, 255) : Color.FromArgb(255, 0, 0, 0);
         _headerHover.Color = Palette.WithAlpha(headerOverlay, 0x1F);
@@ -334,9 +339,27 @@ public sealed partial class NoteWindow : Window
     {
         bool active = args.WindowActivationState != WindowActivationState.Deactivated;
         double height = active ? (double)Application.Current.Resources["NoteHeaderHeight"] : StripHeight;
-        Header.Height = height;      // the text moves up under the thin strip when the note isn't focused
-        HeaderFill.Height = height;
-        HeaderFill.Background = active ? _header : _strip;
+        // The text glides up under the thin strip when the note isn't focused, and back down when it is.
+        UiHelpers.AnimateTo(Header, "Height", height, 160);
+        UiHelpers.AnimateTo(HeaderFill, "Height", height, 160);
+        _active = active;
+        // Blend between the header colour and the (deeper) strip colour as it grows or shrinks.
+        // The brush keeps the final colour itself (not held by the animation), so a later colour change still applies.
+        var from = _headerFill.Color;
+        _headerFill.Color = active ? _header.Color : _strip.Color;
+        var fade = new Microsoft.UI.Xaml.Media.Animation.ColorAnimation
+        {
+            From = from,
+            To = _headerFill.Color,
+            Duration = TimeSpan.FromMilliseconds(160),
+            EnableDependentAnimation = true,
+            FillBehavior = Microsoft.UI.Xaml.Media.Animation.FillBehavior.Stop,
+        };
+        var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, _headerFill);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Color");
+        sb.Children.Add(fade);
+        sb.Begin();
         HeaderButtons.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         Toolbar.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
 
@@ -513,20 +536,33 @@ public sealed partial class NoteWindow : Window
     private void ShowMenu()
     {
         if (MenuLayer.Visibility == Visibility.Visible) { HideMenu(); return; }
+        _menuClosing?.Stop();
+        _menuClosing = null;
         MenuLayer.Visibility = Visibility.Visible;
         Toolbar.Opacity = 0.4;
         Animate(MenuSlide, "Y", -MenuHeight, 0, 170);
         Animate(MenuPanel, "Opacity", 0, 1, 120);
     }
 
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _menuClosing;
+
+    /// <summary>Slides the menu back up, then hides it.</summary>
     private void HideMenu()
     {
-        if (MenuLayer.Visibility != Visibility.Visible) return;
-        MenuLayer.Visibility = Visibility.Collapsed;
+        if (MenuLayer.Visibility != Visibility.Visible || _menuClosing != null) return;
         Toolbar.Opacity = 1;
+        Animate(MenuPanel, "Opacity", 1, 0, 120);
+        var slide = Animate(MenuSlide, "Y", 0, -MenuHeight, 140);
+        _menuClosing = slide;
+        slide.Completed += (_, _) =>
+        {
+            if (_menuClosing != slide) return; // reopened meanwhile
+            _menuClosing = null;
+            MenuLayer.Visibility = Visibility.Collapsed;
+        };
     }
 
-    private static void Animate(DependencyObject target, string property, double from, double to, int ms)
+    private static Microsoft.UI.Xaml.Media.Animation.Storyboard Animate(DependencyObject target, string property, double from, double to, int ms)
     {
         var anim = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
         {
@@ -540,6 +576,7 @@ public sealed partial class NoteWindow : Window
         Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(anim, property);
         sb.Children.Add(anim);
         sb.Begin();
+        return sb;
     }
 
     private void MenuDismiss_Tapped(object sender, TappedRoutedEventArgs e) => HideMenu();
