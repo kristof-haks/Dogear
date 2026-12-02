@@ -120,6 +120,21 @@ public static partial class UiHelpers
         }
     }
 
+    /// <summary>
+    /// Fits a row of formatting buttons into <paramref name="available"/> DIPs: full spacing when there's room, then
+    /// tighter gaps, then narrower buttons (32 down to 28).
+    /// </summary>
+    public static void FitToolbar(Microsoft.UI.Xaml.Controls.StackPanel bar, double available, double maxSpacing)
+    {
+        var buttons = bar.Children.OfType<FrameworkElement>().ToList();
+        int n = buttons.Count;
+        if (n < 2 || available <= 0) return;
+        double spacing = Math.Clamp((available - n * 32) / (n - 1), 0, maxSpacing);
+        double width = spacing > 0 ? 32 : Math.Clamp(available / n, 28, 32);
+        bar.Spacing = spacing;
+        foreach (var b in buttons) b.Width = width;
+    }
+
     public static Windows.UI.Color Darken(Windows.UI.Color c, double amount) => Windows.UI.Color.FromArgb(c.A,
         (byte)(c.R * (1 - amount)), (byte)(c.G * (1 - amount)), (byte)(c.B * (1 - amount)));
 

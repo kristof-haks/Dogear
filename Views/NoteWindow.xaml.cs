@@ -24,6 +24,8 @@ public sealed partial class NoteWindow : Window
 {
     private const double DefaultWidth = 340;   // DIPs
     private const double DefaultHeight = 350;
+    private const double MinWidth = 240;       // DIPs: the formatting toolbar at its tightest still fits
+    private const double MinHeight = 160;      // header + toolbar + a few lines of text
     private const double StripHeight = 8;      // unfocused colour strip
 
     public Note Note { get; }
@@ -124,8 +126,8 @@ public sealed partial class NoteWindow : Window
         _drag.Set(DragArea);
 
         Win32.ApplyNoteFrame(_hwnd);
-        // Never smaller than the default size, so the whole formatting toolbar always fits.
-        _minSize = new MinSizeHook(_hwnd, DefaultWidth, DefaultHeight);
+        // Never narrower than the formatting toolbar at its tightest, and always room for a few lines of text.
+        _minSize = new MinSizeHook(_hwnd, MinWidth, MinHeight);
         AppWindow.SetIcon(App.IconPath);
     }
 
@@ -173,9 +175,9 @@ public sealed partial class NoteWindow : Window
             }
         }
 
-        // Notes saved smaller than the minimum (older versions allowed it) grow to the default size.
-        Note.Width = Math.Max(Note.Width, (int)(DefaultWidth * scale));
-        Note.Height = Math.Max(Note.Height, (int)(DefaultHeight * scale));
+        // Notes saved smaller than the minimum (older versions allowed it) grow to fit.
+        Note.Width = Math.Max(Note.Width, (int)(MinWidth * scale));
+        Note.Height = Math.Max(Note.Height, (int)(MinHeight * scale));
 
         // Keep the note fully on a monitor that still exists (monitors can be unplugged between runs).
         var rect = new RectInt32(Note.X, Note.Y, Note.Width, Note.Height);
@@ -458,6 +460,9 @@ public sealed partial class NoteWindow : Window
     private void MenuButton_Click(object sender, RoutedEventArgs e) => ShowMenu();
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void Toolbar_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        UiHelpers.FitToolbar(FormatButtons, e.NewSize.Width - FormatButtons.Margin.Left - FormatButtons.Margin.Right, maxSpacing: 14);
 
     // ---------- "…" menu ----------
 

@@ -51,6 +51,7 @@ public static class WindowManager
             };
             created = true;
         }
+        _list.RestoreIfMinimized();
         _list.Activate();
         if (created)
         {

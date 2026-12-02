@@ -24,6 +24,7 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Button x:Name="NewButton" Grid.Column="0" Style="{StaticResource ListTopButton}"
                         ToolTipService.ToolTip="New note (Ctrl+N)" Click="NewButton_Click">
@@ -42,7 +43,11 @@
                         ToolTipService.ToolTip="Settings" Click="SettingsButton_Click">
                     <FontIcon Glyph="&#xE713;" FontSize="15" />
                 </Button>
-                <Button x:Name="CloseButton" Grid.Column="5" Style="{StaticResource ListTopButton}"
+                <Button x:Name="MinimizeButton" Grid.Column="5" Style="{StaticResource ListTopButton}"
+                        ToolTipService.ToolTip="Minimize" Click="MinimizeButton_Click">
+                    <FontIcon Glyph="&#xE921;" FontSize="12" />
+                </Button>
+                <Button x:Name="CloseButton" Grid.Column="6" Style="{StaticResource ListTopButton}"
                         ToolTipService.ToolTip="Close" Click="CloseButton_Click">
                     <FontIcon Glyph="&#xE8BB;" FontSize="12" />
                 </Button>

@@ -20,7 +20,7 @@ public sealed partial class NotesListWindow : Window
 {
     private const double DefaultWidth = 360;  // DIPs
     private const double DefaultHeight = 560;
-    private const double MinWidth = 340;      // DIPs: room for the inline editor's whole toolbar (floating or docked)
+    private const double MinWidth = 280;      // DIPs: room for the top bar's buttons and the inline editor's whole toolbar (floating or docked)
 
     private readonly IntPtr _hwnd;
     private readonly Dictionary<string, NoteCard> _cards = new();
@@ -41,7 +41,7 @@ public sealed partial class NotesListWindow : Window
 
         _presenter = OverlappedPresenter.Create();
         _presenter.IsMaximizable = false;
-        _presenter.IsMinimizable = false;
+        _presenter.IsMinimizable = true;
         // No system title bar (just the resizable border); our own drag area stands in for it.
         _presenter.SetBorderAndTitleBar(true, false);
         AppWindow.SetPresenter(_presenter);
@@ -81,6 +81,7 @@ public sealed partial class NotesListWindow : Window
         NoteStore.Instance.NoteChanged += OnNoteChanged;
         NoteStore.Instance.NoteDeleted += OnNoteDeleted;
         ThemeService.ThemeChanged += ApplyTheme;
+        Activated += OnActivated;
         Closed += (_, _) =>
         {
             _drag.Detach(); // layout can still run during close; the drag area must stop updating first
@@ -339,6 +340,31 @@ public sealed partial class NotesListWindow : Window
 
     /// <summary>Width of the visible window (without the invisible resize borders), in physical pixels.</summary>
     private int VisibleWidth() => (int)(AppWindow.ClientSize.Width);
+
+    private uint? _redockEdge; // set while minimized from the dock: the reserved strip is released until restored
+
+    private void MinimizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_appBar.IsDocked)
+        {
+            _redockEdge = _appBar.Edge;
+            _appBar.Undock(); // don't leave an empty strip on screen (the dock setting stays saved)
+        }
+        _presenter.Minimize();
+    }
+
+    private void OnActivated(object sender, WindowActivatedEventArgs e)
+    {
+        if (e.WindowActivationState == WindowActivationState.Deactivated || _redockEdge is not uint edge) return;
+        _redockEdge = null;
+        _appBar.Dock(edge, DockMonitor(), _dockWidth);
+    }
+
+    /// <summary>Brings the window back if it was minimized (Activate alone doesn't restore it).</summary>
+    public void RestoreIfMinimized()
+    {
+        if (_presenter.State == OverlappedPresenterState.Minimized) _presenter.Restore();
+    }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
 

@@ -4,6 +4,16 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+    <!-- Narrower than a desktop note's toolbar buttons, so the list can be docked thinner. -->
+    <UserControl.Resources>
+        <Style x:Key="CardToolbarToggle" TargetType="ToggleButton" BasedOn="{StaticResource NoteToolbarToggle}">
+            <Setter Property="Width" Value="28" />
+        </Style>
+        <Style x:Key="CardToolbarButton" TargetType="Button" BasedOn="{StaticResource NoteToolbarButton}">
+            <Setter Property="Width" Value="28" />
+        </Style>
+    </UserControl.Resources>
+
     <Grid x:Name="CardRoot" MinHeight="64"
           PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
           PointerPressed="Card_PointerPressed" PointerReleased="Card_PointerReleased"
@@ -48,35 +58,36 @@
                      Paste="InlineEditor_Paste" KeyDown="InlineEditor_KeyDown" />
 
         <!-- Formatting buttons in the * column, ✓ in its own column so they can never crowd each other. -->
-        <Grid x:Name="InlineToolbar" Grid.Row="3" Visibility="Collapsed" Margin="4,0,4,6">
+        <Grid x:Name="InlineToolbar" Grid.Row="3" Visibility="Collapsed" Margin="4,0,4,6"
+              SizeChanged="InlineToolbar_SizeChanged">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                <ToggleButton x:Name="BoldButton" Style="{StaticResource NoteToolbarToggle}" Click="Bold_Click" ToolTipService.ToolTip="Bold (Ctrl+B)">
+            <StackPanel x:Name="FormatButtons" Grid.Column="0" Orientation="Horizontal" Spacing="0" VerticalAlignment="Center">
+                <ToggleButton x:Name="BoldButton" Style="{StaticResource CardToolbarToggle}" Click="Bold_Click" ToolTipService.ToolTip="Bold (Ctrl+B)">
                     <FontIcon Glyph="&#xE8DD;" FontSize="13" />
                 </ToggleButton>
-                <ToggleButton x:Name="ItalicButton" Style="{StaticResource NoteToolbarToggle}" Click="Italic_Click" ToolTipService.ToolTip="Italic (Ctrl+I)">
+                <ToggleButton x:Name="ItalicButton" Style="{StaticResource CardToolbarToggle}" Click="Italic_Click" ToolTipService.ToolTip="Italic (Ctrl+I)">
                     <FontIcon Glyph="&#xE8DB;" FontSize="13" />
                 </ToggleButton>
-                <ToggleButton x:Name="UnderlineButton" Style="{StaticResource NoteToolbarToggle}" Click="Underline_Click" ToolTipService.ToolTip="Underline (Ctrl+U)">
+                <ToggleButton x:Name="UnderlineButton" Style="{StaticResource CardToolbarToggle}" Click="Underline_Click" ToolTipService.ToolTip="Underline (Ctrl+U)">
                     <FontIcon Glyph="&#xE8DC;" FontSize="13" />
                 </ToggleButton>
-                <ToggleButton x:Name="StrikeButton" Style="{StaticResource NoteToolbarToggle}" Click="Strike_Click" ToolTipService.ToolTip="Strikethrough">
+                <ToggleButton x:Name="StrikeButton" Style="{StaticResource CardToolbarToggle}" Click="Strike_Click" ToolTipService.ToolTip="Strikethrough">
                     <FontIcon Glyph="&#xEDE0;" FontSize="13" />
                 </ToggleButton>
-                <ToggleButton x:Name="BulletButton" Style="{StaticResource NoteToolbarToggle}" Click="Bullets_Click" ToolTipService.ToolTip="Toggle bullets">
+                <ToggleButton x:Name="BulletButton" Style="{StaticResource CardToolbarToggle}" Click="Bullets_Click" ToolTipService.ToolTip="Toggle bullets">
                     <FontIcon Glyph="&#xE8FD;" FontSize="13" />
                 </ToggleButton>
-                <Button x:Name="ImageButton" Style="{StaticResource NoteToolbarButton}" Click="Image_Click" ToolTipService.ToolTip="Add image">
+                <Button x:Name="ImageButton" Style="{StaticResource CardToolbarButton}" Click="Image_Click" ToolTipService.ToolTip="Add image">
                     <FontIcon Glyph="&#xEB9F;" FontSize="14" />
                 </Button>
-                <Button x:Name="ScreenshotButton" Style="{StaticResource NoteToolbarButton}" Click="Screenshot_Click" ToolTipService.ToolTip="Add a screenshot">
+                <Button x:Name="ScreenshotButton" Style="{StaticResource CardToolbarButton}" Click="Screenshot_Click" ToolTipService.ToolTip="Add a screenshot">
                     <FontIcon Glyph="&#xE722;" FontSize="14" />
                 </Button>
             </StackPanel>
-            <Button x:Name="DoneButton" Grid.Column="1" Style="{StaticResource NoteToolbarButton}" Margin="8,0,0,0"
+            <Button x:Name="DoneButton" Grid.Column="1" Style="{StaticResource CardToolbarButton}" Margin="4,0,0,0"
                     Click="DoneButton_Click" ToolTipService.ToolTip="Done (Esc)">
                 <FontIcon Glyph="&#xE73E;" FontSize="14" />
             </Button>

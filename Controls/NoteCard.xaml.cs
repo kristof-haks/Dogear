@@ -256,6 +256,10 @@ public sealed partial class NoteCard : UserControl
 
     private void DoneButton_Click(object sender, RoutedEventArgs e) => Collapse();
 
+    // The formatting buttons get the toolbar's width minus the ✓ button and its margin.
+    private void InlineToolbar_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        UiHelpers.FitToolbar(FormatButtons, e.NewSize.Width - DoneButton.Width - DoneButton.Margin.Left, maxSpacing: 4);
+
     private void PopOutButton_Click(object sender, RoutedEventArgs e) => OpenOnDesktop();
 
     /// <summary>
