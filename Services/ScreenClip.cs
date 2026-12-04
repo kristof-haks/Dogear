@@ -14,13 +14,17 @@ public static class ScreenClip
     [DllImport("user32.dll")]
     private static extern uint GetClipboardSequenceNumber();
 
-    private static bool _busy;
+    // The wait in progress. Windows doesn't report a snip cancelled with Esc, so the previous wait may still be
+    // running when the user clicks again; the new click takes over (the image goes to the note clicked last).
+    private static CancellationTokenSource? _pending;
 
-    /// <summary>Returns the snipped image, or null if the user cancelled (Esc) or nothing arrived within the timeout.</summary>
+    /// <summary>Returns the snipped image, or null if the user cancelled (Esc), started another capture, or nothing
+    /// arrived within the timeout.</summary>
     public static async Task<IRandomAccessStream?> CaptureAsync(TimeSpan? timeout = null)
     {
-        if (_busy) return null;
-        _busy = true;
+        _pending?.Cancel();
+        var cts = new CancellationTokenSource();
+        _pending = cts;
         try
         {
             uint before = GetClipboardSequenceNumber();
@@ -30,6 +34,7 @@ public static class ScreenClip
             while (DateTime.UtcNow < deadline)
             {
                 await Task.Delay(250);
+                if (cts.IsCancellationRequested) return null;
                 uint now = GetClipboardSequenceNumber();
                 if (now == before) continue;
                 try
@@ -48,7 +53,7 @@ public static class ScreenClip
         }
         finally
         {
-            _busy = false;
+            if (_pending == cts) _pending = null;
         }
     }
 }
