@@ -1,4 +1,4 @@
-﻿using Microsoft.UI;
+using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -76,9 +76,9 @@ public sealed partial class NoteWindow : Window
         ApplyPin();
         Root.Loaded += (_, _) => UiHelpers.NameButtonsFromTooltips(Root);
         SetHeaderOpen(true); // opens focused; no transitions yet, so this doesn't animate
-        UiHelpers.FadeOnShowHide(HeaderButtons);
+        UiHelpers.FadeOnShowHide(HeaderButtons, showMs: 160, hideMs: 160);
         // The toolbar fades via its contents and only collapses once the header has finished sliding (see OnActivated).
-        foreach (var part in new UIElement[] { FormatButtons, ToolbarSeparator })
+        foreach (var part in new UIElement[] { Toolbar, FormatButtons, ToolbarSeparator })
             part.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(140) };
         _toolbarTimer = DispatcherQueue.CreateTimer();
         _toolbarTimer.Interval = HeaderSlide + TimeSpan.FromMilliseconds(150);
@@ -115,6 +115,7 @@ public sealed partial class NoteWindow : Window
             int caret = Sel.StartPosition;
             _loading = true;
             RichText.Load(Editor, Note.Rtf, Palette.Get(Note.Color, ThemeService.IsDark).Text);
+            _loadedRtf = RichText.Read(Editor).Rtf;
             _loading = false;
             Sel.SetRange(caret, caret);
             UpdateTitle();
@@ -438,13 +439,34 @@ public sealed partial class NoteWindow : Window
     {
         _loading = true;
         RichText.Load(Editor, Note.Rtf);
+        _loadedRtf = RichText.Read(Editor).Rtf;
         _loading = false;
         UpdateTitle();
     }
 
+    /// <summary>
+    /// The editor's own RTF right after loading (or the last save). The editor rewrites stored RTF in its own form,
+    /// so comparing with this, not Note.Rtf, tells whether the user actually changed anything.
+    /// </summary>
+    private string? _loadedRtf;
+
+    /// <summary>
+    /// True until the editor is on screen: it applies its font to the loaded text then (raising TextChanged), which
+    /// isn't an edit. Once it has settled, its RTF becomes the baseline.
+    /// </summary>
+    private bool _settling = true;
+
+    private void Editor_Loaded(object sender, RoutedEventArgs e) =>
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_closed) return;
+            _loadedRtf = RichText.Read(Editor).Rtf;
+            _settling = false;
+        });
+
     private void Editor_TextChanged(object sender, RoutedEventArgs e)
     {
-        if (_loading) return;
+        if (_loading || _settling) return;
         ScheduleSave();
     }
 
@@ -467,7 +489,8 @@ public sealed partial class NoteWindow : Window
         var (rtf, plain) = RichText.Read(Editor);
         _dirty = false;
         // The editor can raise TextChanged just after loading; don't bump "modified" when nothing changed.
-        if (rtf == Note.Rtf && plain == Note.PlainText) return;
+        if (rtf == _loadedRtf || (rtf == Note.Rtf && plain == Note.PlainText)) return;
+        _loadedRtf = rtf;
         (Note.Rtf, Note.PlainText) = (rtf, plain);
         NoteStore.Instance.Save(Note, this);
         UpdateTitle();
@@ -592,22 +615,25 @@ public sealed partial class NoteWindow : Window
     {
         if (MenuLayer.Visibility == Visibility.Visible) { HideMenu(); return; }
         _menuClosing?.Stop();
-        _menuClosing = null;
+        _menuFading?.Stop();
+        _menuClosing = _menuFading = null;
         MenuLayer.Visibility = Visibility.Visible;
         Toolbar.Opacity = 0.4;
-        Animate(MenuSlide, "Y", -MenuHeight, 0, 170);
-        Animate(MenuPanel, "Opacity", 0, 1, 120);
+        Animate(MenuSlide, "Y", -MenuHeight, 0, 240, Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut);
+        Animate(MenuPanel, "Opacity", 0, 1, 160, Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut);
     }
 
-    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _menuClosing;
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _menuClosing, _menuFading;
 
     /// <summary>Slides the menu back up, then hides it.</summary>
     private void HideMenu()
     {
         if (MenuLayer.Visibility != Visibility.Visible || _menuClosing != null) return;
         Toolbar.Opacity = 1;
-        Animate(MenuPanel, "Opacity", 1, 0, 120);
-        var slide = Animate(MenuSlide, "Y", 0, -MenuHeight, 140);
+        // Slides away with the movement spread out (a pure ease-in bunches it at the end, which reads as vanishing),
+        // and only fades in the second half so the slide is seen.
+        _menuFading = Animate(MenuPanel, "Opacity", 1, 0, 160, Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseIn, beginMs: 160);
+        var slide = Animate(MenuSlide, "Y", 0, -MenuHeight, 320, Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseInOut);
         _menuClosing = slide;
         slide.Completed += (_, _) =>
         {
@@ -617,14 +643,16 @@ public sealed partial class NoteWindow : Window
         };
     }
 
-    private static Microsoft.UI.Xaml.Media.Animation.Storyboard Animate(DependencyObject target, string property, double from, double to, int ms)
+    private static Microsoft.UI.Xaml.Media.Animation.Storyboard Animate(DependencyObject target, string property, double from, double to, int ms,
+        Microsoft.UI.Xaml.Media.Animation.EasingMode mode, int beginMs = 0)
     {
         var anim = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
         {
             From = from,
             To = to,
             Duration = TimeSpan.FromMilliseconds(ms),
-            EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut },
+            EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = mode },
+            BeginTime = TimeSpan.FromMilliseconds(beginMs),
         };
         var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
         Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(anim, target);

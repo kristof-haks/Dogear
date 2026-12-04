@@ -42,7 +42,8 @@ public sealed partial class NoteCard : UserControl
     private string _query = "";
     private string? _previewKey;     // what the preview currently shows (rtf + query + theme)
     private string? _lastSavedRtf;   // last RTF this card wrote, to ignore its own change notifications
-    private bool _pressedDown, _dirty, _loadingEditor, _hovering;
+    private string? _loadedRtf;      // the editor's own RTF right after loading (or the last save)
+    private bool _pressedDown, _dirty, _loadingEditor, _hovering, _settling;
 
     public NoteCard(Note note)
     {
@@ -191,6 +192,14 @@ public sealed partial class NoteCard : UserControl
         CardRoot.Opacity = 1;
 
         LoadEditor();
+        // The editor applies its font once it's on screen (raising TextChanged); that isn't an edit. Take its RTF
+        // as the baseline after that has happened.
+        _settling = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (IsExpanded) _loadedRtf = RichText.Read(InlineEditor).Rtf;
+            _settling = false;
+        });
         InlineEditor.Document.GetText(TextGetOptions.None, out var all);
         InlineEditor.Document.Selection.SetRange(all.Length, all.Length);
         InlineEditor.Focus(FocusState.Programmatic);
@@ -202,6 +211,15 @@ public sealed partial class NoteCard : UserControl
     {
         if (!IsExpanded) return;
         FlushInline();
+        // Like closing an empty desktop note: an empty note that isn't on the desktop is thrown away. Left as it
+        // looks, so it fades out whole (the list animates the removal) instead of first snapping shut.
+        if (deleteIfEmpty && Note.IsEmpty && !WindowManager.IsOpen(Note.Id))
+        {
+            IsExpanded = false;
+            NoteStore.Instance.Delete(Note.Id);
+            Collapsed?.Invoke(this);
+            return;
+        }
         IsExpanded = false;
         InlineEditor.Visibility = Visibility.Collapsed;
         InlineToolbar.Visibility = Visibility.Collapsed;
@@ -210,10 +228,6 @@ public sealed partial class NoteCard : UserControl
         Timestamp.Visibility = _hovering ? Visibility.Collapsed : Visibility.Visible;
         _previewKey = null;
         RefreshPreview();
-
-        // Like closing an empty desktop note: an empty note that isn't on the desktop is thrown away.
-        if (deleteIfEmpty && Note.IsEmpty && !WindowManager.IsOpen(Note.Id))
-            NoteStore.Instance.Delete(Note.Id);
         Collapsed?.Invoke(this);
     }
 
@@ -222,13 +236,14 @@ public sealed partial class NoteCard : UserControl
         _loadingEditor = true;
         RichText.Load(InlineEditor, Note.Rtf, Palette.Get(Note.Color, ThemeService.IsDark).Text);
         _lastSavedRtf = Note.Rtf;
+        _loadedRtf = RichText.Read(InlineEditor).Rtf;
         _loadingEditor = false;
         SyncToolbar();
     }
 
     private void InlineEditor_TextChanged(object sender, RoutedEventArgs e)
     {
-        if (_loadingEditor || !IsExpanded) return;
+        if (_loadingEditor || _settling || !IsExpanded) return;
         ScheduleSave();
     }
 
@@ -250,8 +265,9 @@ public sealed partial class NoteCard : UserControl
         if (!_dirty) return;
         var (rtf, plain) = RichText.Read(InlineEditor);
         _dirty = false;
-        if (rtf == _lastSavedRtf) return;
-        _lastSavedRtf = rtf;
+        // Unchanged since loading (the editor rewrites stored RTF in its own form, so compare with its own copy).
+        if (rtf == _lastSavedRtf || rtf == _loadedRtf) return;
+        _lastSavedRtf = _loadedRtf = rtf;
         NoteStore.Instance.Mutate(Note.Id, n => { n.Rtf = rtf; n.PlainText = plain; }, this);
     }
 
@@ -350,24 +366,70 @@ public sealed partial class NoteCard : UserControl
         HoverOverlay.Opacity = 0;
         Timestamp.Visibility = Visibility.Visible;
         CardButtons.Visibility = Visibility.Collapsed;
-        SetPressed(false);
+        if (_pressPoint == null) SetPressed(false); // a drag keeps going outside the card (the pointer is captured)
     }
 
     private void Card_PointerPressed(object sender, PointerRoutedEventArgs e)
     {
         if (IsExpanded || !e.GetCurrentPoint(CardRoot).Properties.IsLeftButtonPressed) return;
         SetPressed(true);
+        if (CanDrag?.Invoke() == true)
+        {
+            _pressPoint = e.GetCurrentPoint(null).Position;
+            CardRoot.CapturePointer(e.Pointer); // keep receiving moves when the pointer leaves the card
+        }
+    }
+
+    private void Card_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_pressedDown || IsExpanded || _pressPoint is not { } start) return;
+        var p = e.GetCurrentPoint(null).Position;
+        if (!_dragging)
+        {
+            if (Math.Abs(p.X - start.X) < 6 && Math.Abs(p.Y - start.Y) < 6) return; // still a click
+            _dragging = true;
+            CardRoot.Opacity = 0.75;
+        }
+        DragMoved?.Invoke(this, e);
     }
 
     private void Card_PointerReleased(object sender, PointerRoutedEventArgs e)
     {
         if (!_pressedDown || IsExpanded) return;
-        SetPressed(false);
+        bool dragged = _dragging;
+        EndDrag();
+        CardRoot.ReleasePointerCaptures();
+        if (dragged) return; // a drag, not a click
         if (NoteStore.Instance.EditInList) Expand();
         else OpenOnDesktop();
     }
 
-    private void Card_PointerCaptureLost(object sender, PointerRoutedEventArgs e) => SetPressed(false);
+    private void Card_PointerCaptureLost(object sender, PointerRoutedEventArgs e) => EndDrag();
+
+    private void EndDrag()
+    {
+        bool dragged = _dragging;
+        _dragging = false;
+        _pressPoint = null;
+        SetPressed(false);
+        if (dragged) DragEnded?.Invoke(this);
+    }
+
+    // ---------- drag to reorder (custom sort) ----------
+
+    /// <summary>Asked when the card is pressed: may it be dragged to a new place in the list?</summary>
+    public Func<bool>? CanDrag { get; set; }
+
+    /// <summary>Raised as a dragged card moves (the list reorders around the pointer).</summary>
+    public event Action<NoteCard, PointerRoutedEventArgs>? DragMoved;
+
+    /// <summary>Raised when a drag finishes (the list saves the new order).</summary>
+    public event Action<NoteCard>? DragEnded;
+
+    public bool IsDragging => _dragging;
+
+    private Windows.Foundation.Point? _pressPoint;
+    private bool _dragging;
 
     private void SetPressed(bool pressed)
     {
@@ -422,6 +484,7 @@ public sealed partial class NoteCard : UserControl
             await WindowManager.DeleteNoteAsync(Note.Id, XamlRoot);
         };
         menu.Items.Add(delete);
+        UiHelpers.SlideOutOnClose(menu);
         menu.ShowAt(MoreButton);
     }
 }

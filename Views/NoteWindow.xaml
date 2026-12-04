@@ -29,7 +29,7 @@
                      MinHeight="0"
                      TextWrapping="Wrap"
                      IsSpellCheckEnabled="True"
-                     TextChanged="Editor_TextChanged"
+                     TextChanged="Editor_TextChanged" Loaded="Editor_Loaded"
                      Paste="Editor_Paste"
                      SelectionChanged="Editor_SelectionChanged" />
 

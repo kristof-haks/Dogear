@@ -16,7 +16,7 @@
 
     <Grid x:Name="CardRoot" MinHeight="64"
           PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
-          PointerPressed="Card_PointerPressed" PointerReleased="Card_PointerReleased"
+          PointerPressed="Card_PointerPressed" PointerMoved="Card_PointerMoved" PointerReleased="Card_PointerReleased"
           PointerCaptureLost="Card_PointerCaptureLost">
         <Grid.RowDefinitions>
             <RowDefinition Height="4" />

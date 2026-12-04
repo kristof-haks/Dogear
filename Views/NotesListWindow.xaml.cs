@@ -77,15 +77,14 @@ public sealed partial class NotesListWindow : Window
 
         ApplyTheme();
         LoadNotes();
-        // Cards slide into place when others are added, removed, filtered, grow or shrink. Set after the first
-        // load so opening the list doesn't animate every card in.
-        CardsPanel.ChildrenTransitions = new TransitionCollection
-        {
-            new AddDeleteThemeTransition(),
-            new RepositionThemeTransition(),
-        };
-        UiHelpers.FadeOnShowHide(MainPage, showMs: 160, hideMs: 60);
-        UiHelpers.FadeOnShowHide(SettingsPage, showMs: 160, hideMs: 60);
+        // Cards move like blocks whenever others are added, removed, filtered, grow or shrink (see
+        // AnimateMovedCards); a new card pops in once they've made room, a removed one fades away first.
+        // Not on this first load, so opening the list doesn't animate every card in.
+        CardsPanel.LayoutUpdated += (_, _) => AnimateMovedCards();
+        _animateCards = true;
+        // Settings slides in from the right over the list, and the list slides back in from the left.
+        UiHelpers.SlideOnShowHide(MainPage, -24, 0, showMs: 260, hideMs: 200, showDelayMs: 130);
+        UiHelpers.SlideOnShowHide(SettingsPage, 24, 0, showMs: 260, hideMs: 200, showDelayMs: 130);
         Root.Loaded += (_, _) => UiHelpers.NameButtonsFromTooltips(Root);
 
         NoteStore.Instance.NoteChanged += OnNoteChanged;
@@ -144,6 +143,7 @@ public sealed partial class NotesListWindow : Window
     {
         Root.Background = _bg;
         UiHelpers.StyleButton(TopBar.Resources, _text, UiHelpers.Transparent, _btnHover, _btnPressed);
+        UiHelpers.StyleButton(TitleRow.Resources, _text, UiHelpers.Transparent, _btnHover, _btnPressed);
         UiHelpers.StyleButton(SettingsTopBar.Resources, _text, UiHelpers.Transparent, _btnHover, _btnPressed);
         UiHelpers.StyleTextControl(SearchBox.Resources, _search, _text, _subtle);
         SearchIcon.Foreground = _subtle;
@@ -194,9 +194,41 @@ public sealed partial class NotesListWindow : Window
             foreach (var other in _cards.Values.Where(c => c != expanding && c.IsExpanded).ToList()) other.Collapse();
         };
         card.Collapsed += _ => Reorder();
+        card.CanDrag = () => SortMode == "custom" && string.IsNullOrEmpty(SearchBox.Text);
+        card.DragMoved += Card_DragMoved;
+        card.DragEnded += _ => SaveCustomOrder();
         _cards[n.Id] = card;
         CardsPanel.Children.Add(card);
+        if (_animateCards) // not while the list first loads
+        {
+            // Pops in as the cards below land. Once only: re-sorting a card re-parents it, raising Loaded again.
+            void Enter(object s, RoutedEventArgs e) { card.Loaded -= Enter; UiHelpers.PlayPop(card, delayMs: 200); }
+            card.Loaded += Enter;
+        }
         return card;
+    }
+
+    private bool _animateCards;
+    private readonly Dictionary<NoteCard, double> _cardTops = new();
+    private double _panelWidth;
+
+    /// <summary>
+    /// After each layout pass, any card whose place in the list changed is animated there from where it was drawn
+    /// (falling when it moved down, rising when it moved up). Uses the final layout slot, so a card already moving
+    /// isn't confused by its own animation. Skipped while the list is being resized (text re-wraps every frame).
+    /// </summary>
+    private void AnimateMovedCards()
+    {
+        bool resized = Math.Abs(CardsPanel.ActualWidth - _panelWidth) > 0.5;
+        _panelWidth = CardsPanel.ActualWidth;
+        foreach (var card in CardsPanel.Children.OfType<NoteCard>())
+        {
+            if (card.Visibility != Visibility.Visible) { _cardTops.Remove(card); continue; }
+            double top = Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetLayoutSlot(card).Top;
+            if (_cardTops.TryGetValue(card, out var was) && Math.Abs(was - top) > 0.5 && _animateCards && !resized)
+                UiHelpers.PlayMove(card, was - top);
+            _cardTops[card] = top;
+        }
     }
 
     private void OnNoteChanged(Note note, object? origin)
@@ -214,18 +246,33 @@ public sealed partial class NotesListWindow : Window
         Reorder();
     }
 
+    private int _leaving; // removed cards still fading out
+
     private void OnNoteDeleted(string id)
     {
-        if (_cards.Remove(id, out var card)) CardsPanel.Children.Remove(card);
+        if (_cards.Remove(id, out var card))
+        {
+            // Fade it out first; the cards below rise once it's gone.
+            card.IsHitTestVisible = false;
+            _leaving++;
+            UiHelpers.PlayExit(card, () =>
+            {
+                CardsPanel.Children.Remove(card);
+                _cardTops.Remove(card);
+                _leaving--;
+                Reorder();
+            });
+        }
         Reorder();
     }
 
-    /// <summary>Most recently modified first; applies the search filter and empty states.</summary>
+    /// <summary>Sorts the cards (see <see cref="SortMode"/>); applies the search filter and empty states.</summary>
     private void Reorder()
     {
-        var ordered = _cards.Values.OrderByDescending(c => c.Note.Modified).ToList();
-        // Moving a card re-parents it, which would steal focus from a card being typed in; re-sort once it collapses.
-        if (!_cards.Values.Any(c => c.IsExpanded))
+        var ordered = Sorted().ToList();
+        // Moving a card re-parents it, which would steal focus from a card being typed in (or end a drag);
+        // re-sort once it collapses. Also wait for a removed card to finish fading out (it still holds a slot).
+        if (_leaving == 0 && !_cards.Values.Any(c => c.IsExpanded || c.IsDragging))
         {
             for (int i = 0; i < ordered.Count; i++)
             {
@@ -245,6 +292,94 @@ public sealed partial class NotesListWindow : Window
         }
         EmptyState.Visibility = _cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         NoResultsText.Visibility = _cards.Count > 0 && visible == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ---------- sorting ----------
+
+    /// <summary>"modified" (last edited first, the default), "created" (newest first) or "custom" (dragged order).</summary>
+    private static string SortMode => NoteStore.Instance.GetSetting("sortMode") ?? "modified";
+
+    private IEnumerable<NoteCard> Sorted()
+    {
+        switch (SortMode)
+        {
+            case "created":
+                return _cards.Values.OrderByDescending(c => c.Note.Created);
+            case "custom":
+                // Saved order; notes not in it yet (new ones) go on top, newest first.
+                var order = CustomOrder();
+                return _cards.Values
+                    .OrderBy(c => order.TryGetValue(c.Note.Id, out var i) ? i : -1)
+                    .ThenByDescending(c => c.Note.Created);
+            default:
+                return _cards.Values.OrderByDescending(c => c.Note.Modified);
+        }
+    }
+
+    private static Dictionary<string, int> CustomOrder() =>
+        (NoteStore.Instance.GetSetting("customOrder") ?? "")
+            .Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select((id, i) => (id, i))
+            .DistinctBy(x => x.id)
+            .ToDictionary(x => x.id, x => x.i);
+
+    private void SaveCustomOrder() =>
+        NoteStore.Instance.SetSetting("customOrder",
+            string.Join(',', CardsPanel.Children.OfType<NoteCard>().Select(c => c.Note.Id)));
+
+    private void SortButton_Click(object sender, RoutedEventArgs e)
+    {
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        string current = SortMode;
+        void Add(string text, string mode)
+        {
+            var item = new RadioMenuFlyoutItem { Text = text, GroupName = "Sort", IsChecked = mode == current };
+            item.Click += (_, _) => SetSortMode(mode);
+            menu.Items.Add(item);
+        }
+        Add("Last edited", "modified");
+        Add("Date created", "created");
+        Add("Custom (drag to reorder)", "custom");
+        UiHelpers.SlideOutOnClose(menu);
+        menu.ShowAt(SortButton);
+    }
+
+    private void SetSortMode(string mode)
+    {
+        if (mode == SortMode) return;
+        // Starting a custom order: begin from the order shown now, so nothing jumps.
+        if (mode == "custom" && CustomOrder().Count == 0) SaveCustomOrder();
+        NoteStore.Instance.SetSetting("sortMode", mode);
+        Reorder();
+    }
+
+    /// <summary>
+    /// Moves the dragged card past a neighbour once the pointer crosses that neighbour's middle. The neighbour is
+    /// the one moved in the panel: moving the dragged card itself would re-parent it and end the drag.
+    /// </summary>
+    private void Card_DragMoved(NoteCard card, PointerRoutedEventArgs e)
+    {
+        double y = e.GetCurrentPoint(CardsPanel).Position.Y;
+        var children = CardsPanel.Children;
+        while (true)
+        {
+            int i = children.IndexOf(card);
+            if (i + 1 < children.Count && y > Middle(children[i + 1])) children.Move((uint)i + 1, (uint)i);
+            else if (i > 0 && y < Middle(children[i - 1])) children.Move((uint)i - 1, (uint)i);
+            else break;
+        }
+
+        // Scroll when dragging near the top or bottom edge of the list.
+        double inView = e.GetCurrentPoint(CardsScroller).Position.Y;
+        if (inView < 40) CardsScroller.ChangeView(null, CardsScroller.VerticalOffset - 24, null, true);
+        else if (inView > CardsScroller.ActualHeight - 40) CardsScroller.ChangeView(null, CardsScroller.VerticalOffset + 24, null, true);
+    }
+
+    // Final layout position (not mid-animation), so the order doesn't flicker while cards slide.
+    private static double Middle(UIElement e)
+    {
+        var slot = Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetLayoutSlot((FrameworkElement)e);
+        return slot.Top + slot.Height / 2;
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -309,6 +444,7 @@ public sealed partial class NotesListWindow : Window
         if (!_appBar.IsDocked || _appBar.Edge != AppBar.EdgeRight) Add("Dock to right side", "", () => Dock(AppBar.EdgeRight));
         if (!_appBar.IsDocked || _appBar.Edge != AppBar.EdgeLeft) Add("Dock to left side", "", () => Dock(AppBar.EdgeLeft));
         if (_appBar.IsDocked) Add("Undock", "", Undock);
+        UiHelpers.SlideOutOnClose(menu);
         menu.ShowAt(DockButton);
     }
 

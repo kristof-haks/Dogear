@@ -136,20 +136,178 @@ public static partial class UiHelpers
     }
 
     /// <summary>Fades the element in when it becomes Visible and out when it's Collapsed, instead of popping.</summary>
-    public static void FadeOnShowHide(UIElement element, int showMs = 150, int hideMs = 100)
+    public static void FadeOnShowHide(UIElement element, int showMs = 150, int hideMs = 100) =>
+        SlideOnShowHide(element, 0, 0, showMs, hideMs);
+
+    /// <summary>
+    /// Like <see cref="FadeOnShowHide"/>, and also slides in from (<paramref name="dx"/>, <paramref name="dy"/>)
+    /// DIPs away when shown, and back out that way when hidden. <paramref name="showDelayMs"/> holds the element
+    /// hidden for a moment first, e.g. until the page it replaces has faded out.
+    /// </summary>
+    public static void SlideOnShowHide(UIElement element, float dx, float dy, int showMs = 150, int hideMs = 100, int showDelayMs = 0)
     {
         var compositor = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element).Compositor;
-        Microsoft.UI.Composition.ScalarKeyFrameAnimation Fade(float from, float to, int ms)
+        var show = compositor.CreateAnimationGroup();
+        var hide = compositor.CreateAnimationGroup();
+        show.Add(Fade(compositor, 0, 1, showMs, Decelerate(compositor), showDelayMs));
+        hide.Add(Fade(compositor, 1, 0, hideMs, SoftExit(compositor)));
+        if (dx != 0 || dy != 0)
         {
-            var a = compositor.CreateScalarKeyFrameAnimation();
-            a.Target = "Opacity";
-            a.InsertKeyFrame(0, from);
-            a.InsertKeyFrame(1, to);
-            a.Duration = TimeSpan.FromMilliseconds(ms);
-            return a;
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+            var offset = new System.Numerics.Vector3(dx, dy, 0);
+            show.Add(Move(compositor, offset, System.Numerics.Vector3.Zero, showMs, Decelerate(compositor), showDelayMs));
+            hide.Add(Move(compositor, System.Numerics.Vector3.Zero, offset, hideMs, SoftExit(compositor)));
         }
-        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetImplicitShowAnimation(element, Fade(0, 1, showMs));
-        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetImplicitHideAnimation(element, Fade(1, 0, hideMs));
+        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetImplicitShowAnimation(element, show);
+        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetImplicitHideAnimation(element, hide);
+    }
+
+    /// <summary>
+    /// Pops an element in: it grows from slightly small with a little overshoot while fading in. Hidden until
+    /// <paramref name="delayMs"/> has passed (e.g. while the cards around it fall into place).
+    /// </summary>
+    public static void PlayPop(FrameworkElement element, int delayMs = 0, int ms = 300)
+    {
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
+        var c = visual.Compositor;
+        visual.CenterPoint = new System.Numerics.Vector3((float)element.ActualWidth / 2, (float)element.ActualHeight / 2, 0);
+        visual.StartAnimation("Opacity", Fade(c, 0, 1, ms / 2, Decelerate(c), delayMs));
+        var scale = c.CreateVector3KeyFrameAnimation();
+        scale.InsertKeyFrame(0, new System.Numerics.Vector3(0.85f, 0.85f, 1));
+        scale.InsertKeyFrame(1, System.Numerics.Vector3.One, c.CreateCubicBezierEasingFunction(new(0.34f, 1.56f), new(0.64f, 1f)));
+        scale.Duration = TimeSpan.FromMilliseconds(ms);
+        Delay(scale, delayMs);
+        visual.StartAnimation("Scale", scale);
+    }
+
+    /// <summary>How long a block falling <paramref name="distance"/> DIPs takes (longer for further, like gravity).</summary>
+    public static int FallMs(double distance) => (int)Math.Clamp(170 + Math.Sqrt(Math.Abs(distance)) * 13, 200, 420);
+
+    /// <summary>
+    /// Animates an element from where it was drawn (<paramref name="dy"/> DIPs from its new layout position) to its
+    /// new place, like a block: moving down it falls (speeding up) and lands with a small bounce; moving up it
+    /// dips slightly, then rises and eases to a stop (the fall in reverse). Starts from wherever the element is
+    /// currently drawn, so a move that interrupts another carries on smoothly.
+    /// </summary>
+    public static void PlayMove(UIElement element, double dy)
+    {
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
+        var c = visual.Compositor;
+        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        var a = c.CreateVector3KeyFrameAnimation();
+        a.Target = "Translation";
+        a.InsertExpressionKeyFrame(0, $"this.StartingValue + Vector3(0, {dy.ToString(System.Globalization.CultureInfo.InvariantCulture)}, 0)");
+        float bump = (float)Math.Min(4, Math.Abs(dy) * 0.04);
+        var linear = c.CreateLinearEasingFunction();
+        if (dy < 0) // was above: falls down
+        {
+            a.InsertKeyFrame(0.72f, System.Numerics.Vector3.Zero, c.CreateCubicBezierEasingFunction(new(0.5f, 0f), new(0.9f, 0.6f)));
+            a.InsertKeyFrame(0.86f, new System.Numerics.Vector3(0, -bump, 0), c.CreateCubicBezierEasingFunction(new(0.2f, 0.6f), new(0.4f, 1f)));
+            a.InsertKeyFrame(1, System.Numerics.Vector3.Zero, c.CreateCubicBezierEasingFunction(new(0.6f, 0f), new(0.8f, 0.6f)));
+        }
+        else // was below: rises up
+        {
+            a.InsertExpressionKeyFrame(0.12f, $"this.StartingValue + Vector3(0, {(dy + bump).ToString(System.Globalization.CultureInfo.InvariantCulture)}, 0)", linear);
+            a.InsertKeyFrame(1, System.Numerics.Vector3.Zero, Decelerate(c));
+        }
+        a.Duration = TimeSpan.FromMilliseconds(FallMs(dy));
+        visual.StartAnimation("Translation", a);
+    }
+
+    /// <summary>
+    /// Makes a menu slide up out of view and fade when it closes (it already slides in when it opens), instead of
+    /// vanishing. Covers its open submenus too.
+    /// </summary>
+    public static void SlideOutOnClose(Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase menu)
+    {
+        bool animating = false, finished = false;
+        menu.Closing += (_, e) =>
+        {
+            if (finished) { finished = false; return; }
+            if (menu.XamlRoot is not { } root) return;
+            var presenters = VisualTreeHelper.GetOpenPopupsForXamlRoot(root)
+                .Select(p => p.Child).OfType<Microsoft.UI.Xaml.Controls.MenuFlyoutPresenter>().ToList();
+            if (presenters.Count == 0) return;
+            e.Cancel = true;
+            if (animating) return;
+            animating = true;
+            var c = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(presenters[0]).Compositor;
+            var batch = c.CreateScopedBatch(Microsoft.UI.Composition.CompositionBatchTypes.Animation);
+            foreach (var p in presenters)
+            {
+                Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(p, true);
+                var v = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(p);
+                v.StartAnimation("Opacity", Fade(c, 1, 0, 220, SoftExit(c)));
+                v.StartAnimation("Translation", Move(c, System.Numerics.Vector3.Zero, new System.Numerics.Vector3(0, -16, 0), 220, SoftExit(c)));
+            }
+            batch.End();
+            batch.Completed += (_, _) =>
+            {
+                animating = false;
+                finished = true;
+                menu.Hide();
+            };
+        };
+    }
+
+    /// <summary>Fades an element out while shrinking it slightly, then calls <paramref name="done"/>.</summary>
+    public static void PlayExit(UIElement element, Action done, int ms = 150)
+    {
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
+        var c = visual.Compositor;
+        if (element is FrameworkElement fe)
+            visual.CenterPoint = new System.Numerics.Vector3((float)fe.ActualWidth / 2, (float)fe.ActualHeight / 2, 0);
+        var batch = c.CreateScopedBatch(Microsoft.UI.Composition.CompositionBatchTypes.Animation);
+        visual.StartAnimation("Opacity", Fade(c, 1, 0, ms, Accelerate(c)));
+        var scale = c.CreateVector3KeyFrameAnimation();
+        scale.InsertKeyFrame(1, new System.Numerics.Vector3(0.96f, 0.96f, 1), Accelerate(c));
+        scale.Duration = TimeSpan.FromMilliseconds(ms);
+        visual.StartAnimation("Scale", scale);
+        batch.End();
+        batch.Completed += (_, _) => done();
+    }
+
+    // Fluent motion curves: things arriving decelerate into place, things leaving accelerate away.
+    private static Microsoft.UI.Composition.CompositionEasingFunction Decelerate(Microsoft.UI.Composition.Compositor c) =>
+        c.CreateCubicBezierEasingFunction(new(0.1f, 0.9f), new(0.2f, 1f));
+
+    private static Microsoft.UI.Composition.CompositionEasingFunction Accelerate(Microsoft.UI.Composition.Compositor c) =>
+        c.CreateCubicBezierEasingFunction(new(0.7f, 0f), new(1f, 0.5f));
+
+    // For menus and pages sliding away: Accelerate bunches the movement into the last few frames, so they seemed to
+    // vanish; this spreads it out so leaving looks as deliberate as arriving.
+    private static Microsoft.UI.Composition.CompositionEasingFunction SoftExit(Microsoft.UI.Composition.Compositor c) =>
+        c.CreateCubicBezierEasingFunction(new(0.4f, 0f), new(0.6f, 1f));
+
+    private static Microsoft.UI.Composition.ScalarKeyFrameAnimation Fade(Microsoft.UI.Composition.Compositor c,
+        float from, float to, int ms, Microsoft.UI.Composition.CompositionEasingFunction ease, int delayMs = 0)
+    {
+        var a = c.CreateScalarKeyFrameAnimation();
+        a.Target = "Opacity";
+        a.InsertKeyFrame(0, from);
+        a.InsertKeyFrame(1, to, ease);
+        a.Duration = TimeSpan.FromMilliseconds(ms);
+        Delay(a, delayMs);
+        return a;
+    }
+
+    private static void Delay(Microsoft.UI.Composition.KeyFrameAnimation a, int delayMs)
+    {
+        if (delayMs <= 0) return;
+        a.DelayTime = TimeSpan.FromMilliseconds(delayMs);
+        a.DelayBehavior = Microsoft.UI.Composition.AnimationDelayBehavior.SetInitialValueBeforeDelay;
+    }
+
+    private static Microsoft.UI.Composition.Vector3KeyFrameAnimation Move(Microsoft.UI.Composition.Compositor c,
+        System.Numerics.Vector3 from, System.Numerics.Vector3 to, int ms, Microsoft.UI.Composition.CompositionEasingFunction ease, int delayMs = 0)
+    {
+        var a = c.CreateVector3KeyFrameAnimation();
+        a.Target = "Translation";
+        a.InsertKeyFrame(0, from);
+        a.InsertKeyFrame(1, to, ease);
+        a.Duration = TimeSpan.FromMilliseconds(ms);
+        Delay(a, delayMs);
+        return a;
     }
 
     public static Windows.UI.Color Darken(Windows.UI.Color c, double amount) => Windows.UI.Color.FromArgb(c.A,

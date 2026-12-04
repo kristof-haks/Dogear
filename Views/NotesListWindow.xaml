@@ -53,8 +53,15 @@
                 </Button>
             </Grid>
 
-            <TextBlock x:Name="TitleText" Grid.Row="1" Text="Sticky Notes" FontSize="22" FontWeight="Bold"
-                       Margin="13,2,13,12" />
+            <Grid x:Name="TitleRow" Grid.Row="1">
+                <TextBlock x:Name="TitleText" Text="Sticky Notes" FontSize="22" FontWeight="Bold"
+                           Margin="13,2,13,12" />
+                <Button x:Name="SortButton" Style="{StaticResource ListTopButton}" Height="36"
+                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,5,0"
+                        ToolTipService.ToolTip="Sort notes" Click="SortButton_Click">
+                    <FontIcon Glyph="&#xE8CB;" FontSize="15" />
+                </Button>
+            </Grid>
 
             <Grid Grid.Row="2" Margin="13,0,13,14">
                 <TextBox x:Name="SearchBox" PlaceholderText="Search..." Height="36" CornerRadius="0"
@@ -63,7 +70,7 @@
                           Margin="0,0,12,0" IsHitTestVisible="False" />
             </Grid>
 
-            <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer x:Name="CardsScroller" Grid.Row="3" VerticalScrollBarVisibility="Auto">
                 <Grid>
                     <StackPanel x:Name="CardsPanel" Spacing="10" Margin="13,0,13,13" />
                     <StackPanel x:Name="EmptyState" Margin="24,40,24,24" Spacing="24" Visibility="Collapsed">
