@@ -194,25 +194,70 @@ public static partial class UiHelpers
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
         var c = visual.Compositor;
         Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+
+        // The whole trip is from where the element is drawn now, which includes what's left of a move still running
+        // (a card's height often settles over two layout passes: the first starts a fall, the second adjusts it).
+        // Choosing fall or rise from this pass's dy alone would give a mid-fall correction the rise curve, which
+        // covers most of the distance in a frame or two, so the card seemed to land instantly.
+        // Several layout passes can also land in one frame (one card closing as another opens). The compositor
+        // hasn't drawn the first of those moves yet, so StartingValue is still where the element was before this
+        // frame: replace it with one move covering all of this frame's passes, or the earlier ones would be lost
+        // and the element would jump.
+        double left = 0;
+        if (Moves.TryGetValue(element, out var running))
+        {
+            if (running.Frame == _frame)
+            {
+                left = running.Left;
+                dy += running.Dy;
+            }
+            else
+            {
+                double p = (DateTime.UtcNow - running.Start).TotalMilliseconds / running.Ms;
+                if (p < 1) left = running.From * (1 - p); // rough, but only its sign and size are needed
+            }
+        }
+        double trip = left + dy;
+        Moves.AddOrUpdate(element, new MoveState(DateTime.UtcNow, trip, FallMs(trip), _frame, left, dy));
+        if (!_countingFrames)
+        {
+            _countingFrames = true;
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += NextFrame;
+        }
+
         var a = c.CreateVector3KeyFrameAnimation();
         a.Target = "Translation";
         a.InsertExpressionKeyFrame(0, $"this.StartingValue + Vector3(0, {dy.ToString(System.Globalization.CultureInfo.InvariantCulture)}, 0)");
-        float bump = (float)Math.Min(4, Math.Abs(dy) * 0.04);
-        var linear = c.CreateLinearEasingFunction();
-        if (dy < 0) // was above: falls down
+        float bump = (float)Math.Min(4, Math.Abs(trip) * 0.04);
+        if (trip < 0) // drawn above its place: falls down
         {
             a.InsertKeyFrame(0.72f, System.Numerics.Vector3.Zero, c.CreateCubicBezierEasingFunction(new(0.5f, 0f), new(0.9f, 0.6f)));
             a.InsertKeyFrame(0.86f, new System.Numerics.Vector3(0, -bump, 0), c.CreateCubicBezierEasingFunction(new(0.2f, 0.6f), new(0.4f, 1f)));
             a.InsertKeyFrame(1, System.Numerics.Vector3.Zero, c.CreateCubicBezierEasingFunction(new(0.6f, 0f), new(0.8f, 0.6f)));
         }
-        else // was below: rises up
+        else // drawn below its place: dips, then rises, gliding to a stop over the whole move (not in a frame or two)
         {
-            a.InsertExpressionKeyFrame(0.12f, $"this.StartingValue + Vector3(0, {(dy + bump).ToString(System.Globalization.CultureInfo.InvariantCulture)}, 0)", linear);
-            a.InsertKeyFrame(1, System.Numerics.Vector3.Zero, Decelerate(c));
+            a.InsertExpressionKeyFrame(0.12f, $"this.StartingValue + Vector3(0, {(dy + bump).ToString(System.Globalization.CultureInfo.InvariantCulture)}, 0)",
+                c.CreateCubicBezierEasingFunction(new(0.3f, 0f), new(0.7f, 1f)));
+            a.InsertKeyFrame(1, System.Numerics.Vector3.Zero, c.CreateCubicBezierEasingFunction(new(0.33f, 0.6f), new(0.5f, 1f)));
         }
-        a.Duration = TimeSpan.FromMilliseconds(FallMs(dy));
+        a.Duration = TimeSpan.FromMilliseconds(FallMs(trip));
         visual.StartAnimation("Translation", a);
     }
+
+    private sealed record MoveState(DateTime Start, double From, int Ms, int Frame, double Left, double Dy);
+
+    // Frame counter for PlayMove, ticking only on the frame after a move (no per-frame work while nothing moves).
+    private static int _frame;
+    private static bool _countingFrames;
+
+    private static void NextFrame(object? sender, object e)
+    {
+        _frame++;
+        _countingFrames = false;
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= NextFrame;
+    }
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, MoveState> Moves = new();
 
     /// <summary>
     /// Makes a menu slide up out of view and fade when it closes (it already slides in when it opens), instead of
