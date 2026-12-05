@@ -197,7 +197,9 @@ public sealed partial class NoteCard : UserControl
         _settling = true;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (IsExpanded) _loadedRtf = RichText.Read(InlineEditor).Rtf;
+            // Not if something was already inserted (a quick screenshot can land first): it would become the
+            // "unchanged" baseline and never be saved, so the note looked empty and was thrown away.
+            if (IsExpanded && !_dirty) _loadedRtf = RichText.Read(InlineEditor).Rtf;
             _settling = false;
         });
         InlineEditor.Document.GetText(TextGetOptions.None, out var all);

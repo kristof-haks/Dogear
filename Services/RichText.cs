@@ -93,8 +93,23 @@ public static partial class RichText
 
     // ---------- images ----------
 
-    /// <summary>Inserts an image at the caret as PNG, scaled down to <paramref name="maxWidth"/> DIPs.</summary>
+    /// <summary>
+    /// Inserts an image at the caret as PNG, scaled down to <paramref name="maxWidth"/> DIPs. An image that can't be
+    /// read or inserted is logged and skipped (callers are async void button handlers, where a throw ends the app).
+    /// </summary>
     public static async Task InsertImageAsync(RichEditBox editor, IRandomAccessStream stream, double maxWidth)
+    {
+        try
+        {
+            await InsertImageCoreAsync(editor, stream, maxWidth);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Insert image", ex);
+        }
+    }
+
+    private static async Task InsertImageCoreAsync(RichEditBox editor, IRandomAccessStream stream, double maxWidth)
     {
         // Re-encode as PNG: the editor silently drops some formats (e.g. clipboard DIBs), and PNG keeps RTF lossless.
         var decoder = await BitmapDecoder.CreateAsync(stream);

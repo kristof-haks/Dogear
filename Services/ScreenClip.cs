@@ -29,6 +29,7 @@ public static class ScreenClip
         {
             uint before = GetClipboardSequenceNumber();
             if (!await Launcher.LaunchUriAsync(new Uri("ms-screenclip:"))) return null;
+            int failures = 0;
 
             var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(45));
             while (DateTime.UtcNow < deadline)
@@ -42,13 +43,26 @@ public static class ScreenClip
                     var data = Clipboard.GetContent();
                     if (!data.Contains(StandardDataFormats.Bitmap)) { before = now; continue; }
                     var reference = await data.GetBitmapAsync();
-                    return await reference.OpenReadAsync();
+                    // The clipboard's stream is served by the snipping tool's process, which can let go of it at any
+                    // moment (reading it later failed with "RPC call failed"), so copy it into our memory right away.
+                    using var source = await reference.OpenReadAsync();
+                    var copy = new InMemoryRandomAccessStream();
+                    await RandomAccessStream.CopyAsync(source, copy);
+                    copy.Seek(0);
+                    return copy;
                 }
                 catch (Exception ex)
                 {
-                    Log.Error("ScreenClip read", ex); // clipboard can be briefly locked by the snipping tool
+                    // The clipboard can be briefly locked by the snipping tool: try again, but not forever.
+                    Log.Error("ScreenClip read", ex);
+                    if (++failures >= 8) return null;
                 }
             }
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("ScreenClip", ex);
             return null;
         }
         finally
