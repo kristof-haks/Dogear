@@ -9,7 +9,6 @@ using StickyNotes.Interop;
 using StickyNotes.Models;
 using StickyNotes.Services;
 using Windows.Graphics;
-using Windows.Graphics.Imaging;
 using Windows.Storage.Pickers;
 using Windows.Storage.Streams;
 using Windows.System;
@@ -343,8 +342,6 @@ public sealed partial class NoteWindow : Window
         _loading = wasLoading;
     }
 
-    private static string StripTextColors(string rtf) => UiHelpers.StripTextColors(rtf);
-
     private void OnThemeChanged() => ApplyColors();
 
     private static Color Darken(Color c, double amount) => Color.FromArgb(c.A,
@@ -533,7 +530,6 @@ public sealed partial class NoteWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         _drag.Detach(); // layout can still run during close; the drag area must stop updating first
-        Log.Trace($"Note window closed ({Note.Id[..6]}, deleted={_deleted}, empty={Note.IsEmpty})");
         _boundsTimer.Stop();
         _saveTimer.Stop();
         ThemeService.ThemeChanged -= OnThemeChanged;

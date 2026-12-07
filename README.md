@@ -34,7 +34,6 @@ Close the app before rebuilding; a running copy locks the exe.
 Everything is stored locally in `%LOCALAPPDATA%\StickyNotes\`:
 - `notes.db`: SQLite (notes as RTF + plain text, color, window bounds, open/pinned state; settings)
 - `error.log`: unhandled errors, if any
-- `trace.log`: startup breadcrumbs (Debug builds only)
 
 Delete the folder to start fresh. Set the `STICKYNOTES_DATA` environment variable to use a different folder. Automated tests do this so they never touch real notes, and that copy runs as its own instance.
 

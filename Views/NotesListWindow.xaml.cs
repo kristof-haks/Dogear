@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using StickyNotes.Controls;
 using StickyNotes.Interop;
 using StickyNotes.Models;
@@ -94,7 +93,6 @@ public sealed partial class NotesListWindow : Window
         Closed += (_, _) =>
         {
             _drag.Detach(); // layout can still run during close; the drag area must stop updating first
-            Log.Trace("Notes list closed");
             _boundsTimer.Stop();
             foreach (var card in _cards.Values) card.Collapse();
             SaveBounds();

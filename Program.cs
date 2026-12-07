@@ -25,7 +25,6 @@ public static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("AppDomain", e.ExceptionObject as Exception);
         try
         {
-            Log.Trace("Main: start");
             XamlCheckProcessRequirements();
             WinRT.ComWrappersSupport.InitializeComWrappers();
 
@@ -51,7 +50,6 @@ public static class Program
         var main = AppInstance.FindOrRegisterForKey(InstanceKey);
         if (main.IsCurrent) return false;
 
-        Log.Trace("Main: redirecting to running instance");
         AllowSetForegroundWindow(main.ProcessId); // let the running instance bring its windows to the front
         var activation = AppInstance.GetCurrent().GetActivatedEventArgs();
         // Redirect off the STA thread, as recommended, and wait for it to finish.
