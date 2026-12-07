@@ -101,26 +101,56 @@ public static class WindowManager
         return OpenNote(note, anchor);
     }
 
-    /// <summary>Deletes a note, asking first if "Confirm before deleting" is on. Returns true if deleted.</summary>
-    public static async Task<bool> DeleteNoteAsync(string noteId, XamlRoot dialogRoot)
+    /// <summary>Moves a note to the trash, asking first if "Confirm before deleting" is on. Returns true if moved.</summary>
+    public static Task<bool> DeleteNoteAsync(string noteId, XamlRoot dialogRoot) => DeleteNotesAsync([noteId], dialogRoot);
+
+    /// <summary>Moves notes to the trash, asking first if "Confirm before deleting" is on. Returns true if moved.</summary>
+    public static async Task<bool> DeleteNotesAsync(IReadOnlyList<string> noteIds, XamlRoot dialogRoot)
     {
+        if (noteIds.Count == 0) return false;
         if (NoteStore.Instance.ConfirmBeforeDelete)
         {
-            var dialog = new ContentDialog
-            {
-                XamlRoot = dialogRoot,
-                Title = "Delete this note?",
-                Content = "This can't be undone.",
-                PrimaryButtonText = "Delete",
-                CloseButtonText = "Keep",
-                DefaultButton = ContentDialogButton.Close,
-                RequestedTheme = ThemeService.IsDark ? ElementTheme.Dark : ElementTheme.Light,
-            };
-            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return false;
+            string what = noteIds.Count == 1 ? "this note" : $"{noteIds.Count} notes";
+            if (!await ConfirmAsync(dialogRoot, $"Delete {what}?",
+                    $"You can restore {(noteIds.Count == 1 ? "it" : "them")} from the trash for {NoteStore.TrashDays.Days} days.", "Delete"))
+                return false;
         }
-
-        if (Open.TryGetValue(noteId, out var w)) w.CloseAsDeleted();
-        NoteStore.Instance.Delete(noteId);
+        foreach (var id in noteIds)
+        {
+            CloseDeleted(id);
+            NoteStore.Instance.Trash(id);
+        }
         return true;
+    }
+
+    /// <summary>Deletes notes in the trash for good, after asking. Returns true if deleted.</summary>
+    public static async Task<bool> DeleteForeverAsync(IReadOnlyList<string> noteIds, XamlRoot dialogRoot)
+    {
+        if (noteIds.Count == 0) return false;
+        string what = noteIds.Count == 1 ? "this note" : $"{noteIds.Count} notes";
+        if (!await ConfirmAsync(dialogRoot, $"Delete {what} forever?", "This can't be undone.", "Delete forever")) return false;
+        foreach (var id in noteIds) NoteStore.Instance.Delete(id);
+        return true;
+    }
+
+    /// <summary>Closes a note's desktop window without saving it (the note is being deleted).</summary>
+    public static void CloseDeleted(string noteId)
+    {
+        if (Open.TryGetValue(noteId, out var w)) w.CloseAsDeleted();
+    }
+
+    private static async Task<bool> ConfirmAsync(XamlRoot root, string title, string content, string yes)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = root,
+            Title = title,
+            Content = content,
+            PrimaryButtonText = yes,
+            CloseButtonText = "Keep",
+            DefaultButton = ContentDialogButton.Close,
+            RequestedTheme = ThemeService.IsDark ? ElementTheme.Dark : ElementTheme.Light,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 }

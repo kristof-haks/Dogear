@@ -24,7 +24,17 @@ public sealed class NoteStore
 
     /// <summary>Raised after a note is created or saved. Args: note, origin (the object that saved it, may be null).</summary>
     public event Action<Note, object?>? NoteChanged;
+    /// <summary>Raised when a note leaves the notes list: moved to the trash or deleted for good.</summary>
     public event Action<string>? NoteDeleted;
+
+    /// <summary>Raised when a note is deleted for good (not just moved to the trash).</summary>
+    public event Action<string>? NotePurged;
+
+    /// <summary>Raised when what's in the trash changes.</summary>
+    public event Action? TrashChanged;
+
+    /// <summary>Notes stay in the trash this long, then are deleted for good.</summary>
+    public static readonly TimeSpan TrashDays = TimeSpan.FromDays(7);
 
     private SqliteConnection? _conn;
     private readonly object _lock = new();
@@ -58,11 +68,30 @@ public sealed class NoteStore
                 value TEXT NOT NULL
             );
             """);
+        // Added later: trash and sync. Older databases get the columns here.
+        AddColumn("deleted_at", "TEXT");
+        AddColumn("stamp", "TEXT");
     }
 
+    private void AddColumn(string name, string type)
+    {
+        using var cmd = Conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM pragma_table_info('notes') WHERE name=$n";
+        cmd.Parameters.AddWithValue("$n", name);
+        if (Convert.ToInt32(cmd.ExecuteScalar()) == 0) Exec($"ALTER TABLE notes ADD COLUMN {name} {type};");
+    }
+
+    /// <summary>A note by id, whether or not it is in the trash.</summary>
     public Note? Get(string id) => Query("WHERE id=$id", id).FirstOrDefault();
 
-    public List<Note> GetAll() => Query("", null);
+    /// <summary>Every note not in the trash.</summary>
+    public List<Note> GetAll() => Query("WHERE deleted_at IS NULL", null);
+
+    /// <summary>Notes in the trash, most recently deleted first.</summary>
+    public List<Note> GetTrash() => Query("WHERE deleted_at IS NOT NULL", null).OrderByDescending(n => n.DeletedAt).ToList();
+
+    /// <summary>Every note, in the trash or not (for syncing).</summary>
+    public List<Note> GetEverything() => Query("", null);
 
     /// <summary>Moves notes saved by early builds into the current data folder (only when the new one doesn't exist yet).</summary>
     private static void MigrateLegacyFolder()
@@ -84,7 +113,7 @@ public sealed class NoteStore
         lock (_lock)
         {
             using var cmd = Conn.CreateCommand();
-            cmd.CommandText = $"SELECT id, rtf, plain_text, color, x, y, width, height, is_open, is_pinned, created, modified FROM notes {where} ORDER BY modified DESC";
+            cmd.CommandText = $"SELECT id, rtf, plain_text, color, x, y, width, height, is_open, is_pinned, created, modified, deleted_at, stamp FROM notes {where} ORDER BY modified DESC";
             if (id != null) cmd.Parameters.AddWithValue("$id", id);
             using var r = cmd.ExecuteReader();
             var list = new List<Note>();
@@ -104,6 +133,8 @@ public sealed class NoteStore
                     IsPinned = r.GetInt32(9) != 0,
                     Created = ParseDate(r.GetString(10)),
                     Modified = ParseDate(r.GetString(11)),
+                    DeletedAt = r.IsDBNull(12) ? null : ParseDate(r.GetString(12)),
+                    Stamp = r.IsDBNull(13) ? ParseDate(r.GetString(11)) : ParseDate(r.GetString(13)),
                 });
             }
             return list;
@@ -117,7 +148,10 @@ public sealed class NoteStore
         return note;
     }
 
-    /// <summary>Insert or update every field of a note.</summary>
+    /// <summary>
+    /// Insert or update a note (not its trash state: see <see cref="Trash"/>). A change to its text or colour stamps
+    /// it, so syncing knows this copy is the newest.
+    /// </summary>
     public void Save(Note note, object? origin, bool touchModified = true)
     {
         if (touchModified) note.Modified = DateTime.UtcNow;
@@ -125,13 +159,15 @@ public sealed class NoteStore
         {
             using var cmd = Conn.CreateCommand();
             cmd.CommandText = """
-                INSERT INTO notes (id, rtf, plain_text, color, x, y, width, height, is_open, is_pinned, created, modified)
-                VALUES ($id, $rtf, $plain, $color, $x, $y, $w, $h, $open, $pinned, $created, $modified)
+                INSERT INTO notes (id, rtf, plain_text, color, x, y, width, height, is_open, is_pinned, created, modified, stamp)
+                VALUES ($id, $rtf, $plain, $color, $x, $y, $w, $h, $open, $pinned, $created, $modified, $stamp)
                 ON CONFLICT(id) DO UPDATE SET
+                    stamp=CASE WHEN rtf IS NOT excluded.rtf OR color IS NOT excluded.color THEN excluded.stamp ELSE stamp END,
                     rtf=excluded.rtf, plain_text=excluded.plain_text, color=excluded.color,
                     x=excluded.x, y=excluded.y, width=excluded.width, height=excluded.height,
                     is_open=excluded.is_open, is_pinned=excluded.is_pinned, modified=excluded.modified;
                 """;
+            cmd.Parameters.AddWithValue("$stamp", DateTime.UtcNow.ToString("O"));
             cmd.Parameters.AddWithValue("$id", note.Id);
             cmd.Parameters.AddWithValue("$rtf", note.Rtf);
             cmd.Parameters.AddWithValue("$plain", note.PlainText);
@@ -162,8 +198,10 @@ public sealed class NoteStore
         return note;
     }
 
+    /// <summary>Deletes a note for good (an empty note being thrown away, or one leaving the trash).</summary>
     public void Delete(string id)
     {
+        bool wasTrashed = Get(id)?.DeletedAt != null;
         lock (_lock)
         {
             using var cmd = Conn.CreateCommand();
@@ -172,6 +210,71 @@ public sealed class NoteStore
             cmd.ExecuteNonQuery();
         }
         NoteDeleted?.Invoke(id);
+        NotePurged?.Invoke(id);
+        if (wasTrashed) TrashChanged?.Invoke();
+    }
+
+    /// <summary>Moves a note to the trash (closed on the desktop; deleted for good after <see cref="TrashDays"/>).</summary>
+    public void Trash(string id) => SetTrashed(id, DateTime.UtcNow);
+
+    /// <summary>Takes a note out of the trash, back into the notes list.</summary>
+    public void Restore(string id) => SetTrashed(id, null);
+
+    private void SetTrashed(string id, DateTime? deletedAt)
+    {
+        lock (_lock)
+        {
+            using var cmd = Conn.CreateCommand();
+            cmd.CommandText = "UPDATE notes SET deleted_at=$d, is_open=CASE WHEN $d IS NULL THEN is_open ELSE 0 END, stamp=$stamp WHERE id=$id";
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.Parameters.AddWithValue("$d", (object?)deletedAt?.ToString("O") ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$stamp", DateTime.UtcNow.ToString("O"));
+            cmd.ExecuteNonQuery();
+        }
+        if (deletedAt != null) NoteDeleted?.Invoke(id);
+        else if (Get(id) is { } note) NoteChanged?.Invoke(note, null);
+        TrashChanged?.Invoke();
+    }
+
+    /// <summary>Deletes for good every note that has been in the trash longer than <see cref="TrashDays"/>.</summary>
+    public void PurgeOldTrash()
+    {
+        var cutoff = DateTime.UtcNow - TrashDays;
+        foreach (var n in GetTrash().Where(n => n.DeletedAt < cutoff)) Delete(n.Id);
+    }
+
+    /// <summary>
+    /// Takes a newer copy of a note from another PC: text, colour, dates and trash state. Where it sits on this
+    /// PC's desktop stays as it is. Raises the same events as a local change.
+    /// </summary>
+    public void ApplySynced(Note remote, object origin)
+    {
+        bool wasTrashed = Get(remote.Id)?.DeletedAt != null;
+        lock (_lock)
+        {
+            using var cmd = Conn.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO notes (id, rtf, plain_text, color, created, modified, deleted_at, stamp)
+                VALUES ($id, $rtf, $plain, $color, $created, $modified, $d, $stamp)
+                ON CONFLICT(id) DO UPDATE SET
+                    rtf=excluded.rtf, plain_text=excluded.plain_text, color=excluded.color, created=excluded.created,
+                    modified=excluded.modified, deleted_at=excluded.deleted_at, stamp=excluded.stamp,
+                    is_open=CASE WHEN excluded.deleted_at IS NULL THEN is_open ELSE 0 END;
+                """;
+            cmd.Parameters.AddWithValue("$id", remote.Id);
+            cmd.Parameters.AddWithValue("$rtf", remote.Rtf);
+            cmd.Parameters.AddWithValue("$plain", remote.PlainText);
+            cmd.Parameters.AddWithValue("$color", remote.Color);
+            cmd.Parameters.AddWithValue("$created", remote.Created.ToString("O"));
+            cmd.Parameters.AddWithValue("$modified", remote.Modified.ToString("O"));
+            cmd.Parameters.AddWithValue("$d", (object?)remote.DeletedAt?.ToString("O") ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("$stamp", remote.Stamp.ToString("O"));
+            cmd.ExecuteNonQuery();
+        }
+        var note = Get(remote.Id)!;
+        if (note.DeletedAt == null) NoteChanged?.Invoke(note, origin);
+        else if (!wasTrashed) NoteDeleted?.Invoke(note.Id);
+        if (wasTrashed || note.DeletedAt != null) TrashChanged?.Invoke();
     }
 
     public string? GetSetting(string key)

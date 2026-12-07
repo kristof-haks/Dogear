@@ -16,6 +16,12 @@ public sealed class Note
     public DateTime Created { get; set; } = DateTime.UtcNow;
     public DateTime Modified { get; set; } = DateTime.UtcNow;
 
+    /// <summary>When the note was moved to the trash (null: not in the trash). Changed only through NoteStore.Trash/Restore.</summary>
+    public DateTime? DeletedAt { get; set; }
+
+    /// <summary>Last change to anything synced (text, colour, trash state); the newer copy wins when syncing.</summary>
+    public DateTime Stamp { get; set; } = DateTime.UtcNow;
+
     public bool HasBounds => Width > 0 && Height > 0;
 
     public Note Clone() => (Note)MemberwiseClone();
@@ -25,6 +31,7 @@ public sealed class Note
         (Rtf, PlainText, Color) = (o.Rtf, o.PlainText, o.Color);
         (X, Y, Width, Height) = (o.X, o.Y, o.Width, o.Height);
         (IsOpen, IsPinned, Created, Modified) = (o.IsOpen, o.IsPinned, o.Created, o.Modified);
+        (DeletedAt, Stamp) = (o.DeletedAt, o.Stamp);
     }
 
     /// <summary>True when the note has no text and no embedded pictures.</summary>

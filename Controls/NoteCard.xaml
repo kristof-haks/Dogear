@@ -17,7 +17,7 @@
     <Grid x:Name="CardRoot" MinHeight="64"
           PointerEntered="Card_PointerEntered" PointerExited="Card_PointerExited"
           PointerPressed="Card_PointerPressed" PointerMoved="Card_PointerMoved" PointerReleased="Card_PointerReleased"
-          PointerCaptureLost="Card_PointerCaptureLost">
+          PointerCaptureLost="Card_PointerCaptureLost" RightTapped="Card_RightTapped">
         <Grid.RowDefinitions>
             <RowDefinition Height="4" />
             <RowDefinition Height="22" />
@@ -27,6 +27,11 @@
 
         <Border x:Name="HoverOverlay" Grid.RowSpan="4" Opacity="0" />
         <Border x:Name="Strip" Grid.Row="0" />
+
+        <!-- Selected (Ctrl+click, Shift+click, Select all): an outline and a tick. -->
+        <Border x:Name="SelectRing" Grid.RowSpan="4" BorderThickness="2" IsHitTestVisible="False" Visibility="Collapsed" />
+        <FontIcon x:Name="SelectCheck" Grid.Row="1" Glyph="&#xE930;" FontSize="14" HorizontalAlignment="Left"
+                  VerticalAlignment="Bottom" Margin="10,0,0,0" IsHitTestVisible="False" Visibility="Collapsed" />
 
         <TextBlock x:Name="Timestamp" Grid.Row="1" FontSize="11" HorizontalAlignment="Right"
                    VerticalAlignment="Bottom" Margin="0,0,10,0" />

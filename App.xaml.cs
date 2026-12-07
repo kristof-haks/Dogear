@@ -15,16 +15,26 @@ public partial class App : Application
         UnhandledException += (_, e) => Log.Error("Unhandled", e.Exception);
     }
 
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _purgeTimer;
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         try
         {
+            var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             NoteStore.Instance.Init();
+            NoteStore.Instance.PurgeOldTrash();
             ThemeService.Init();
             WindowManager.RestoreAtStartup();
+            Sync.Init(dispatcher);
+
+            // Notes left in the trash for 7 days are deleted for good (checked hourly while the app runs).
+            _purgeTimer = dispatcher.CreateTimer();
+            _purgeTimer.Interval = TimeSpan.FromHours(1);
+            _purgeTimer.Tick += (_, _) => NoteStore.Instance.PurgeOldTrash();
+            _purgeTimer.Start();
 
             // Later launches are redirected here by Program.RedirectToRunningInstance.
-            var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().Activated +=
                 (_, _) => dispatcher.TryEnqueue(WindowManager.OnRelaunched);
         }

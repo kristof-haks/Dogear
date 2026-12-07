@@ -20,6 +20,33 @@ public sealed partial class NoteCard : UserControl
     public Note Note { get; private set; }
     public bool IsExpanded { get; private set; }
 
+    /// <summary>A card on the Trash page: read-only, shows the days left, its menu restores or deletes for good.</summary>
+    public bool InTrash { get; }
+
+    /// <summary>Shown with an outline and a tick (the list keeps track of the selection).</summary>
+    public bool IsSelected
+    {
+        get => _selected;
+        set
+        {
+            _selected = value;
+            SelectRing.Visibility = SelectCheck.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+    private bool _selected;
+
+    /// <summary>
+    /// Asked when the card is clicked, with whether Ctrl and Shift were held. Returns true when the click selected
+    /// (or deselected) the card instead of opening it.
+    /// </summary>
+    public Func<NoteCard, bool, bool, bool>? Clicking { get; set; }
+
+    /// <summary>"Select" from the card's menu.</summary>
+    public event Action<NoteCard>? SelectRequested;
+
+    /// <summary>Asked before the card's menu opens: a menu for the whole selection, or null for the card's own.</summary>
+    public Func<NoteCard, MenuFlyout?>? SelectionMenu { get; set; }
+
     /// <summary>
     /// What fills the space the card gives up while it slides shut: nothing when a picture of the open card is
     /// shown there (see <see cref="CaptureCloseShotAsync"/>), otherwise the card's background colour.
@@ -54,9 +81,10 @@ public sealed partial class NoteCard : UserControl
     private string? _loadedRtf;      // the editor's own RTF right after loading (or the last save)
     private bool _pressedDown, _dirty, _loadingEditor, _hovering, _settling;
 
-    public NoteCard(Note note)
+    public NoteCard(Note note, bool inTrash = false)
     {
         Note = note;
+        InTrash = inTrash;
         InitializeComponent();
 
         // Ease hover, press, expand and collapse instead of switching instantly.
@@ -79,6 +107,8 @@ public sealed partial class NoteCard : UserControl
         EmptyText.Foreground = _placeholder;
         Fold.Fill = _fold;
         HoverOverlay.Background = _overlay;
+        SelectRing.BorderBrush = _text;
+        SelectCheck.Foreground = _text;
         CloseFill.Fill = _bg;
         CardRoot.SizeChanged += CardRoot_SizeChanged;
         UiHelpers.StyleTextControl(Preview.Resources, UiHelpers.Transparent, _text, _placeholder);
@@ -118,7 +148,7 @@ public sealed partial class NoteCard : UserControl
     public void Update(Note note, object? origin)
     {
         Note = note;
-        Timestamp.Text = UiHelpers.FormatTimestamp(note.Modified);
+        Timestamp.Text = InTrash ? DaysLeft(note) : UiHelpers.FormatTimestamp(note.Modified);
 
         if (IsExpanded && origin != this && note.Rtf != _lastSavedRtf && !_dirty)
         {
@@ -128,6 +158,13 @@ public sealed partial class NoteCard : UserControl
             InlineEditor.Document.Selection.SetRange(caret, caret);
         }
         ApplyTheme();
+    }
+
+    private static string DaysLeft(Note note)
+    {
+        var left = (note.DeletedAt ?? DateTime.UtcNow) + NoteStore.TrashDays - DateTime.UtcNow;
+        int days = Math.Max(1, (int)Math.Ceiling(left.TotalDays));
+        return days == 1 ? "1 day left" : $"{days} days left";
     }
 
     /// <summary>Plain-text match used by the list's search box.</summary>
@@ -301,7 +338,7 @@ public sealed partial class NoteCard : UserControl
     private void DoneButton_Click(object sender, RoutedEventArgs e) => CloseAsync();
 
     /// <summary>Collapses after taking a picture of the open card for the slide shut (a frame or so later).</summary>
-    private async void CloseAsync()
+    public async void CloseAsync()
     {
         await CaptureCloseShotAsync();
         Collapse();
@@ -351,11 +388,13 @@ public sealed partial class NoteCard : UserControl
         var fallback = DispatcherQueue.CreateTimer();
         fallback.Interval = TimeSpan.FromMilliseconds(800);
         fallback.IsRepeating = false;
-        fallback.Tick += (_, _) => { if (CloseShot.Source == shot) HideCloseShot(); };
+        int shown = ++_closeShotShown;
+        fallback.Tick += (_, _) => { if (_closeShotShown == shown) HideCloseShot(); };
         fallback.Start();
     }
 
     private bool _closeShotFading;
+    private int _closeShotShown; // counts pictures shown, so a fallback only removes its own
 
     /// <summary>
     /// As the card shrinks behind the picture: the space it gave up is filled with its colour (under the picture),
@@ -486,8 +525,8 @@ public sealed partial class NoteCard : UserControl
     {
         if (IsExpanded || !e.GetCurrentPoint(CardRoot).Properties.IsLeftButtonPressed) return;
         SetPressed(true);
-        Pressing?.Invoke(this);
-        if (CanDrag?.Invoke() == true)
+        if (!InTrash) Pressing?.Invoke(this);
+        if (!InTrash && CanDrag?.Invoke() == true)
         {
             _pressPoint = e.GetCurrentPoint(null).Position;
             CardRoot.CapturePointer(e.Pointer); // keep receiving moves when the pointer leaves the card
@@ -514,6 +553,8 @@ public sealed partial class NoteCard : UserControl
         EndDrag();
         CardRoot.ReleasePointerCaptures();
         if (dragged) return; // a drag, not a click
+        bool ctrl = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control), shift = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift);
+        if (Clicking?.Invoke(this, ctrl, shift) == true || InTrash) return;
         if (NoteStore.Instance.EditInList) Expand();
         else OpenOnDesktop();
     }
@@ -551,9 +592,55 @@ public sealed partial class NoteCard : UserControl
         CardRoot.Opacity = pressed ? 0.6 : 1;
     }
 
-    // ---------- … menu ----------
+    // ---------- … menu (also on right-click) ----------
 
-    private void MoreButton_Click(object sender, RoutedEventArgs e)
+    private void MoreButton_Click(object sender, RoutedEventArgs e) => ShowMenu(null);
+
+    private void Card_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        // In the open editor, right-click is the editor's own cut/copy/paste menu.
+        for (var d = e.OriginalSource as DependencyObject; d != null; d = VisualTreeHelper.GetParent(d))
+            if (d == InlineEditor) return;
+        e.Handled = true;
+        ShowMenu(e.GetPosition(CardRoot));
+    }
+
+    /// <summary>The card's menu: under the … button, or where the card was right-clicked.</summary>
+    private void ShowMenu(Windows.Foundation.Point? at)
+    {
+        var menu = SelectionMenu?.Invoke(this) ?? (InTrash ? TrashMenu() : NoteMenu());
+        UiHelpers.SlideOutOnClose(menu);
+        if (at is { } p)
+            menu.ShowAt(CardRoot, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions
+            {
+                Position = p,
+                Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft,
+            });
+        else
+            menu.ShowAt(MoreButton);
+    }
+
+    private MenuFlyoutItem SelectItem()
+    {
+        var select = new MenuFlyoutItem { Text = "Select", Icon = new FontIcon { Glyph = "" } };
+        select.Click += (_, _) => SelectRequested?.Invoke(this);
+        return select;
+    }
+
+    private MenuFlyout TrashMenu()
+    {
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        var restore = new MenuFlyoutItem { Text = "Restore", Icon = new FontIcon { Glyph = "" } };
+        restore.Click += (_, _) => NoteStore.Instance.Restore(Note.Id);
+        menu.Items.Add(restore);
+        menu.Items.Add(SelectItem());
+        var delete = new MenuFlyoutItem { Text = "Delete forever", Icon = new FontIcon { Glyph = "" } };
+        delete.Click += async (_, _) => await WindowManager.DeleteForeverAsync([Note.Id], XamlRoot);
+        menu.Items.Add(delete);
+        return menu;
+    }
+
+    private MenuFlyout NoteMenu()
     {
         var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
 
@@ -589,6 +676,7 @@ public sealed partial class NoteCard : UserControl
             else OpenOnDesktop();
         };
         menu.Items.Add(openClose);
+        menu.Items.Add(SelectItem());
 
         var delete = new MenuFlyoutItem { Text = "Delete note", Icon = new FontIcon { Glyph = "" } };
         delete.Click += async (_, _) =>
@@ -598,7 +686,6 @@ public sealed partial class NoteCard : UserControl
             await WindowManager.DeleteNoteAsync(Note.Id, XamlRoot);
         };
         menu.Items.Add(delete);
-        UiHelpers.SlideOutOnClose(menu);
-        menu.ShowAt(MoreButton);
+        return menu;
     }
 }

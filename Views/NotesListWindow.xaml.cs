@@ -27,7 +27,8 @@ public sealed partial class NotesListWindow : Window
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _boundsTimer;
 
     private readonly SolidColorBrush _bg = new(), _search = new(), _text = new(), _subtle = new(),
-        _btnHover = new(), _btnPressed = new(), _sep = new(), _paper = new();
+        _btnHover = new(), _btnPressed = new(), _sep = new(), _paper = new(), _bar = new();
+    private readonly Dictionary<string, NoteCard> _trashCards = new();
     private bool _initializingSettings;
     private readonly MinSizeHook _minSize;
     private readonly OverlappedPresenter _presenter;
@@ -72,6 +73,23 @@ public sealed partial class NotesListWindow : Window
         var findAcc = new KeyboardAccelerator { Key = VirtualKey.F, Modifiers = VirtualKeyModifiers.Control };
         findAcc.Invoked += (_, e) => { e.Handled = true; SearchBox.Focus(FocusState.Keyboard); };
         Root.KeyboardAccelerators.Add(findAcc);
+        // Ctrl+A and Esc select all / clear the selection, except while typing (the text box's own Ctrl+A then).
+        var allAcc = new KeyboardAccelerator { Key = VirtualKey.A, Modifiers = VirtualKeyModifiers.Control };
+        allAcc.Invoked += (_, e) =>
+        {
+            if (SettingsPage.Visibility == Visibility.Visible || IsTyping()) return;
+            e.Handled = true;
+            SelectAll();
+        };
+        Root.KeyboardAccelerators.Add(allAcc);
+        var escAcc = new KeyboardAccelerator { Key = VirtualKey.Escape };
+        escAcc.Invoked += (_, e) =>
+        {
+            if (_selection.Count == 0) return;
+            e.Handled = true;
+            ClearSelection();
+        };
+        Root.KeyboardAccelerators.Add(escAcc);
         Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
 
         ApplyTheme();
@@ -79,15 +97,20 @@ public sealed partial class NotesListWindow : Window
         // Cards move like blocks whenever others are added, removed, filtered, grow or shrink (see
         // AnimateMovedCards); a new card pops in once they've made room, a removed one fades away first.
         // Not on this first load, so opening the list doesn't animate every card in.
-        CardsPanel.LayoutUpdated += (_, _) => AnimateMovedCards();
+        CardsPanel.LayoutUpdated += (_, _) => AnimateMovedCards(CardsPanel);
+        TrashPanel.LayoutUpdated += (_, _) => AnimateMovedCards(TrashPanel);
         _animateCards = true;
-        // Settings slides in from the right over the list, and the list slides back in from the left.
+        // Settings and Trash slide in from the right over the list, and the list slides back in from the left.
         UiHelpers.SlideOnShowHide(MainPage, -24, 0, showMs: 260, hideMs: 200, showDelayMs: 130);
         UiHelpers.SlideOnShowHide(SettingsPage, 24, 0, showMs: 260, hideMs: 200, showDelayMs: 130);
+        UiHelpers.SlideOnShowHide(TrashPage, 24, 0, showMs: 260, hideMs: 200, showDelayMs: 130);
+        UiHelpers.SlideOnShowHide(SelectionBar, 0, 24, showMs: 200, hideMs: 150);
         Root.Loaded += (_, _) => UiHelpers.NameButtonsFromTooltips(Root);
 
         NoteStore.Instance.NoteChanged += OnNoteChanged;
         NoteStore.Instance.NoteDeleted += OnNoteDeleted;
+        NoteStore.Instance.TrashChanged += OnTrashChanged;
+        Sync.StatusChanged += UpdateSyncText;
         ThemeService.ThemeChanged += ApplyTheme;
         Activated += OnActivated;
         Closed += (_, _) =>
@@ -99,6 +122,8 @@ public sealed partial class NotesListWindow : Window
             _appBar.Undock(); // give the screen space back (the dock side is remembered for next time)
             NoteStore.Instance.NoteChanged -= OnNoteChanged;
             NoteStore.Instance.NoteDeleted -= OnNoteDeleted;
+            NoteStore.Instance.TrashChanged -= OnTrashChanged;
+            Sync.StatusChanged -= UpdateSyncText;
             ThemeService.ThemeChanged -= ApplyTheme;
         };
     }
@@ -143,6 +168,18 @@ public sealed partial class NotesListWindow : Window
         UiHelpers.StyleButton(TopBar.Resources, _text, UiHelpers.Transparent, _btnHover, _btnPressed);
         UiHelpers.StyleButton(TitleRow.Resources, _text, UiHelpers.Transparent, _btnHover, _btnPressed);
         UiHelpers.StyleButton(SettingsTopBar.Resources, _text, UiHelpers.Transparent, _btnHover, _btnPressed);
+        UiHelpers.StyleButton(TrashTopBar.Resources, _text, UiHelpers.Transparent, _btnHover, _btnPressed);
+        UiHelpers.StyleButton(SelectionBar.Resources, _text, UiHelpers.Transparent, _btnHover, _btnPressed);
+        SelectionBar.Background = _bar;
+        SelectionText.Foreground = _text;
+        TrashTitle.Foreground = _text;
+        TrashHint.Foreground = _subtle;
+        TrashEmptyText.Foreground = _subtle;
+        TrashHint.Text = $"Notes here are deleted for good after {NoteStore.TrashDays.Days} days.";
+        SyncHint.Foreground = _subtle;
+        SyncFolderText.Foreground = _subtle;
+        SyncStatusText.Foreground = _subtle;
+        Sep3.Background = _sep;
         UiHelpers.StyleTextControl(SearchBox.Resources, _search, _text, _subtle);
         SearchIcon.Foreground = _subtle;
         TitleText.Foreground = _text;
@@ -171,7 +208,8 @@ public sealed partial class NotesListWindow : Window
         _btnPressed.Color = Palette.WithAlpha(overlay, 0x24);
         _sep.Color = Palette.WithAlpha(overlay, 0x22);
         _paper.Color = dark ? Palette.Hex("#3A3A3A") : Palette.Hex("#E2E2E2");
-        foreach (var card in _cards.Values) card.ApplyTheme();
+        _bar.Color = search;
+        foreach (var card in _cards.Values.Concat(_trashCards.Values)) card.ApplyTheme();
     }
 
     // ---------- cards ----------
@@ -197,7 +235,8 @@ public sealed partial class NotesListWindow : Window
         {
             foreach (var other in _cards.Values.Where(c => c != pressed && c.IsExpanded)) _ = other.CaptureCloseShotAsync();
         };
-        card.CanDrag = () => SortMode == "custom" && string.IsNullOrEmpty(SearchBox.Text);
+        WireSelection(card);
+        card.CanDrag = () => SortMode == "custom" && string.IsNullOrEmpty(SearchBox.Text) && _selection.Count == 0;
         card.DragMoved += Card_DragMoved;
         card.DragEnded += _ => SaveCustomOrder();
         _cards[n.Id] = card;
@@ -221,11 +260,12 @@ public sealed partial class NotesListWindow : Window
     /// (falling when it moved down, rising when it moved up). Uses the final layout slot, so a card already moving
     /// isn't confused by its own animation. Skipped while the list is being resized (text re-wraps every frame).
     /// </summary>
-    private void AnimateMovedCards()
+    private void AnimateMovedCards(StackPanel panel)
     {
-        bool resized = Math.Abs(CardsPanel.ActualWidth - _panelWidth) > 0.5;
-        _panelWidth = CardsPanel.ActualWidth;
-        foreach (var card in CardsPanel.Children.OfType<NoteCard>())
+        if (panel.Visibility != Visibility.Visible || !panel.IsLoaded) return;
+        bool resized = Math.Abs(panel.ActualWidth - _panelWidth) > 0.5;
+        _panelWidth = panel.ActualWidth;
+        foreach (var card in panel.Children.OfType<NoteCard>())
         {
             if (card.Visibility != Visibility.Visible) { _cardTops.Remove(card); _cardHeights.Remove(card); continue; }
             double top = Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetLayoutSlot(card).Top;
@@ -244,6 +284,7 @@ public sealed partial class NotesListWindow : Window
 
     private void OnNoteChanged(Note note, object? origin)
     {
+        if (note.DeletedAt != null) return; // in the trash (e.g. a late save): not a note in the list
         if (_cards.TryGetValue(note.Id, out var card))
         {
             var copy = card.Note;
@@ -261,22 +302,30 @@ public sealed partial class NotesListWindow : Window
 
     private void OnNoteDeleted(string id)
     {
-        if (_cards.Remove(id, out var card))
-        {
-            // Fade it out first; the cards below rise once it's gone.
-            card.IsHitTestVisible = false;
-            _leaving++;
-            UiHelpers.PlayExit(card, () =>
-            {
-                CardsPanel.Children.Remove(card);
-                _cardTops.Remove(card);
-                _cardHeights.Remove(card);
-                _leaving--;
-                Reorder();
-            });
-        }
+        if (_cards.Remove(id, out var card)) RemoveCard(card, CardsPanel);
         Reorder();
     }
+
+    /// <summary>Fades a card out first; the cards below rise once it's gone.</summary>
+    private void RemoveCard(NoteCard card, StackPanel panel)
+    {
+        if (_selection.Remove(card)) UpdateSelection();
+        card.IsHitTestVisible = false;
+        _leaving++;
+        UiHelpers.PlayExit(card, () =>
+        {
+            panel.Children.Remove(card);
+            _cardTops.Remove(card);
+            _cardHeights.Remove(card);
+            _leaving--;
+            Reorder();
+            UpdateTrashEmpty();
+        });
+    }
+
+    /// <summary>"The trash is empty" once the last card has finished fading out (not over the leaving cards).</summary>
+    private void UpdateTrashEmpty() =>
+        TrashEmptyText.Visibility = TrashPanel.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>Sorts the cards (see <see cref="SortMode"/>); applies the search filter and empty states.</summary>
     private void Reorder()
@@ -528,7 +577,10 @@ public sealed partial class NotesListWindow : Window
 
     private void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
+        ClearSelection();
         _initializingSettings = true;
+        SyncSwitch.IsOn = Sync.Enabled;
+        UpdateSyncText();
         StartupSwitch.IsOn = Startup.IsEnabled;
         ConfirmDeleteSwitch.IsOn = NoteStore.Instance.ConfirmBeforeDelete;
         EditInListSwitch.IsOn = NoteStore.Instance.EditInList;
@@ -542,9 +594,232 @@ public sealed partial class NotesListWindow : Window
 
     private void BackButton_Click(object sender, RoutedEventArgs e)
     {
+        ClearSelection();
         SettingsPage.Visibility = Visibility.Collapsed;
+        TrashPage.Visibility = Visibility.Collapsed;
         MainPage.Visibility = Visibility.Visible;
         _drag.Set(MainDragArea);
+    }
+
+    // ---------- selection (Ctrl+click, Shift+click, Select, Select all) ----------
+
+    private readonly HashSet<NoteCard> _selection = new();
+    private NoteCard? _anchor; // where a Shift+click range starts
+
+    private bool OnTrashPage => TrashPage.Visibility == Visibility.Visible;
+
+    private void WireSelection(NoteCard card)
+    {
+        card.Clicking = Card_Clicking;
+        card.SelectRequested += c => { if (!c.IsSelected) Toggle(c); };
+        card.SelectionMenu = SelectionMenu;
+    }
+
+    /// <summary>Cards on the page shown now, top to bottom (not filtered out by search, not leaving).</summary>
+    private List<NoteCard> ShownCards() =>
+        (OnTrashPage ? TrashPanel : CardsPanel).Children.OfType<NoteCard>()
+            .Where(c => c.Visibility == Visibility.Visible && c.IsHitTestVisible).ToList();
+
+    /// <summary>
+    /// Ctrl+click adds or removes a card, Shift+click selects from the last one clicked. While anything is selected
+    /// (and always on the Trash page) a plain click does the same as Ctrl+click instead of opening the note.
+    /// </summary>
+    private bool Card_Clicking(NoteCard card, bool ctrl, bool shift)
+    {
+        if (!ctrl && !shift && _selection.Count == 0 && !card.InTrash) return false;
+        var shown = ShownCards();
+        int from = _anchor == null ? -1 : shown.IndexOf(_anchor), to = shown.IndexOf(card);
+        if (shift && from >= 0 && to >= 0)
+        {
+            if (!ctrl) _selection.Clear();
+            for (int i = Math.Min(from, to); i <= Math.Max(from, to); i++) _selection.Add(shown[i]);
+            UpdateSelection();
+        }
+        else
+        {
+            Toggle(card);
+        }
+        return true;
+    }
+
+    private void Toggle(NoteCard card)
+    {
+        if (!_selection.Remove(card)) _selection.Add(card);
+        _anchor = card;
+        UpdateSelection();
+    }
+
+    private void SelectAll()
+    {
+        foreach (var c in ShownCards()) _selection.Add(c);
+        UpdateSelection();
+    }
+
+    private void ClearSelection()
+    {
+        if (_selection.Count == 0) return;
+        _selection.Clear();
+        _anchor = null;
+        UpdateSelection();
+    }
+
+    private void UpdateSelection()
+    {
+        if (_selection.Count > 0)
+            foreach (var c in _cards.Values.Where(c => c.IsExpanded).ToList()) c.CloseAsync(); // selecting, not typing: slides shut like Done
+        foreach (var c in _cards.Values.Concat(_trashCards.Values)) c.IsSelected = _selection.Contains(c);
+        int n = _selection.Count;
+        SelectionBar.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SelectionText.Text = $"{n} selected";
+        RestoreSelectedButton.Visibility = OnTrashPage ? Visibility.Visible : Visibility.Collapsed;
+        SetLabel(DeleteSelectedButton, OnTrashPage ? "Delete forever" : "Delete");
+        // Once everything shown is selected, the same button deselects it all.
+        bool all = n > 0 && ShownCards().All(_selection.Contains);
+        SetLabel(SelectAllButton, all ? "Deselect all" : "Select all (Ctrl+A)");
+        SelectAllIcon.Glyph = all ? "" : "";
+        // Room below the last card, so the bar never covers it.
+        var pad = new Thickness(13, 0, 13, n > 0 ? 13 + SelectionBar.Height : 13);
+        CardsPanel.Margin = TrashPanel.Margin = pad;
+    }
+
+    private List<string> SelectedIds() => _selection.Select(c => c.Note.Id).ToList();
+
+    /// <summary>Right-click (or …) on a selected card while several are selected: acts on all of them.</summary>
+    private MenuFlyout? SelectionMenu(NoteCard card)
+    {
+        if (!card.IsSelected || _selection.Count < 2) return null;
+        int n = _selection.Count;
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        if (card.InTrash)
+        {
+            var restore = new MenuFlyoutItem { Text = $"Restore {n} notes", Icon = new FontIcon { Glyph = "" } };
+            restore.Click += (_, _) => RestoreSelected();
+            menu.Items.Add(restore);
+        }
+        else
+        {
+            var colors = new MenuFlyoutSubItem { Text = "Color", Icon = new FontIcon { Glyph = "" } };
+            foreach (var name in Palette.Names)
+            {
+                var item = new MenuFlyoutItem
+                {
+                    Text = name,
+                    Icon = new FontIcon
+                    {
+                        Glyph = "■", FontFamily = new FontFamily("Segoe UI"),
+                        Foreground = new SolidColorBrush(Palette.Get(name, ThemeService.IsDark).Accent),
+                    },
+                };
+                item.Click += (_, _) =>
+                {
+                    NoteStore.Instance.SetSetting("lastColor", name);
+                    foreach (var id in SelectedIds()) NoteStore.Instance.Mutate(id, x => x.Color = name, this, touchModified: false);
+                };
+                colors.Items.Add(item);
+            }
+            menu.Items.Add(colors);
+        }
+        var delete = new MenuFlyoutItem
+        {
+            Text = card.InTrash ? $"Delete {n} notes forever" : $"Delete {n} notes",
+            Icon = new FontIcon { Glyph = "" },
+        };
+        delete.Click += (_, _) => DeleteSelected();
+        menu.Items.Add(delete);
+        return menu;
+    }
+
+    private async void DeleteSelected()
+    {
+        var ids = SelectedIds();
+        bool done = OnTrashPage
+            ? await WindowManager.DeleteForeverAsync(ids, Content.XamlRoot)
+            : await WindowManager.DeleteNotesAsync(ids, Content.XamlRoot);
+        if (done) ClearSelection();
+    }
+
+    private void RestoreSelected()
+    {
+        foreach (var id in SelectedIds()) NoteStore.Instance.Restore(id);
+        ClearSelection();
+    }
+
+    private static void SetLabel(Button button, string text)
+    {
+        ToolTipService.SetToolTip(button, text);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, text);
+    }
+
+    private void SelectAllButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ShownCards().All(_selection.Contains)) ClearSelection();
+        else SelectAll();
+    }
+    private void DeleteSelectedButton_Click(object sender, RoutedEventArgs e) => DeleteSelected();
+    private void RestoreSelectedButton_Click(object sender, RoutedEventArgs e) => RestoreSelected();
+    private void CancelSelectionButton_Click(object sender, RoutedEventArgs e) => ClearSelection();
+
+    private bool IsTyping() =>
+        Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox or RichEditBox;
+
+    // ---------- trash ----------
+
+    private void TrashButton_Click(object sender, RoutedEventArgs e)
+    {
+        ClearSelection();
+        foreach (var c in _cards.Values.Where(c => c.IsExpanded).ToList()) c.Collapse();
+        TrashPanel.Children.Clear();
+        _trashCards.Clear();
+        RefreshTrash();
+        MainPage.Visibility = Visibility.Collapsed;
+        TrashPage.Visibility = Visibility.Visible;
+        _drag.Set(TrashDragArea);
+    }
+
+    private void OnTrashChanged()
+    {
+        if (OnTrashPage) RefreshTrash();
+    }
+
+    /// <summary>Brings the Trash page's cards in step with the trash: newest deleted first.</summary>
+    private void RefreshTrash()
+    {
+        var notes = NoteStore.Instance.GetTrash();
+        var ids = notes.Select(n => n.Id).ToHashSet();
+        foreach (var id in _trashCards.Keys.Where(id => !ids.Contains(id)).ToList())
+        {
+            _trashCards.Remove(id, out var gone);
+            RemoveCard(gone!, TrashPanel);
+        }
+        bool animate = TrashPanel.IsLoaded && TrashPage.Visibility == Visibility.Visible;
+        for (int i = 0; i < notes.Count; i++)
+        {
+            var n = notes[i];
+            if (_trashCards.TryGetValue(n.Id, out var card))
+            {
+                card.Update(n, null);
+            }
+            else
+            {
+                card = new NoteCard(n, inTrash: true);
+                WireSelection(card);
+                _trashCards[n.Id] = card;
+                TrashPanel.Children.Insert(Math.Min(i, TrashPanel.Children.Count), card);
+                if (animate)
+                {
+                    void Enter(object s, RoutedEventArgs e) { card.Loaded -= Enter; UiHelpers.PlayPop(card, delayMs: 200); }
+                    card.Loaded += Enter;
+                }
+            }
+        }
+        UpdateTrashEmpty();
+        EmptyTrashButton.IsEnabled = notes.Count > 0;
+    }
+
+    private async void EmptyTrashButton_Click(object sender, RoutedEventArgs e)
+    {
+        var ids = NoteStore.Instance.GetTrash().Select(n => n.Id).ToList();
+        if (await WindowManager.DeleteForeverAsync(ids, Content.XamlRoot)) ClearSelection();
     }
 
     // ---------- settings ----------
@@ -552,6 +827,51 @@ public sealed partial class NotesListWindow : Window
     private void StartupSwitch_Toggled(object sender, RoutedEventArgs e)
     {
         if (!_initializingSettings) Startup.SetEnabled(StartupSwitch.IsOn);
+    }
+
+    // ---------- sync ----------
+
+    private async void SyncSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_initializingSettings || SyncSwitch.IsOn == Sync.Enabled) return;
+        if (!Sync.SetEnabled(SyncSwitch.IsOn))
+        {
+            // No OneDrive found: let them choose a folder (any folder another sync app keeps in step works too).
+            var folder = await PickFolderAsync();
+            if (folder != null)
+            {
+                Sync.SetFolder(folder);
+                Sync.SetEnabled(true);
+            }
+            _initializingSettings = true;
+            SyncSwitch.IsOn = Sync.Enabled;
+            _initializingSettings = false;
+        }
+        UpdateSyncText();
+    }
+
+    private async void SyncFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (await PickFolderAsync() is { } folder) Sync.SetFolder(folder);
+        UpdateSyncText();
+    }
+
+    private async Task<string?> PickFolderAsync()
+    {
+        var picker = new Windows.Storage.Pickers.FolderPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary };
+        picker.FileTypeFilter.Add("*");
+        InitializeWithWindow.Initialize(picker, _hwnd);
+        return (await picker.PickSingleFolderAsync())?.Path;
+    }
+
+    private void UpdateSyncText()
+    {
+        SyncFolderText.Text = Sync.Folder is { } f ? $"Folder: {f}" : "OneDrive isn't set up on this PC: choose a folder to sync with.";
+        SyncStatusText.Text = Sync.Enabled ? Sync.Status : "";
+        SyncStatusText.Visibility = SyncStatusText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        AboutText.Text = Sync.Enabled
+            ? "Sticky Notes. Your notes are stored on this PC and synced through the folder above."
+            : "Sticky Notes. Your notes are stored only on this PC.";
     }
 
     private void ConfirmDeleteSwitch_Toggled(object sender, RoutedEventArgs e)
