@@ -210,6 +210,7 @@ public sealed partial class NotesListWindow : Window
 
     private bool _animateCards;
     private readonly Dictionary<NoteCard, double> _cardTops = new();
+    private readonly Dictionary<NoteCard, double> _cardHeights = new();
     private double _panelWidth;
 
     /// <summary>
@@ -223,11 +224,17 @@ public sealed partial class NotesListWindow : Window
         _panelWidth = CardsPanel.ActualWidth;
         foreach (var card in CardsPanel.Children.OfType<NoteCard>())
         {
-            if (card.Visibility != Visibility.Visible) { _cardTops.Remove(card); continue; }
+            if (card.Visibility != Visibility.Visible) { _cardTops.Remove(card); _cardHeights.Remove(card); continue; }
             double top = Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetLayoutSlot(card).Top;
             if (_cardTops.TryGetValue(card, out var was) && Math.Abs(was - top) > 0.5 && _animateCards && !resized)
                 UiHelpers.PlayMove(card, was - top);
             _cardTops[card] = top;
+            // A card that grew (a note opening) is revealed at the pace the cards below fall, so its editor never
+            // shows on top of them before they've moved out of the way.
+            double height = card.ActualHeight;
+            if (_cardHeights.TryGetValue(card, out var wasHeight) && Math.Abs(wasHeight - height) > 0.5 && _animateCards && !resized)
+                UiHelpers.PlayGrow(card, wasHeight, height);
+            _cardHeights[card] = height;
         }
     }
 
@@ -259,6 +266,7 @@ public sealed partial class NotesListWindow : Window
             {
                 CardsPanel.Children.Remove(card);
                 _cardTops.Remove(card);
+                _cardHeights.Remove(card);
                 _leaving--;
                 Reorder();
             });

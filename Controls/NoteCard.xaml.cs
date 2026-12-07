@@ -55,6 +55,14 @@ public sealed partial class NoteCard : UserControl
         CardRoot.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(100) };
         foreach (var e in new UIElement[] { CardButtons, Timestamp, Preview, EmptyText, Fold, InlineEditor, InlineToolbar })
             UiHelpers.FadeOnShowHide(e, showMs: 140, hideMs: 90);
+        // What a card swaps out when it opens or closes goes at once: the card resizes at once, so fading these
+        // out left them drawn past its edge, or doubled with what replaces them.
+        foreach (var e in new UIElement[] { Preview, InlineEditor, InlineToolbar })
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetImplicitHideAnimation(e, null);
+        // The text itself swaps at once too (preview <-> editor, in the same place): fading the incoming one in
+        // from nothing left the card blank for a few frames.
+        foreach (var e in new UIElement[] { Preview, InlineEditor })
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetImplicitShowAnimation(e, null);
 
         CardRoot.Background = _bg;
         Strip.Background = _strip;

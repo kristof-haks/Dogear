@@ -245,6 +245,60 @@ public static partial class UiHelpers
         visual.StartAnimation("Translation", a);
     }
 
+    /// <summary>
+    /// When an element grows from <paramref name="from"/> to <paramref name="to"/> DIPs tall, reveals it from the
+    /// top down with the same timing and bounce as the fall of the cards below it (<see cref="PlayMove"/> of the
+    /// same distance), so the two stay edge to edge. Shrinking isn't animated (the cards below rise into the space).
+    /// </summary>
+    public static void PlayGrow(UIElement element, double from, double to)
+    {
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
+        var c = visual.Compositor;
+        Grows.TryGetValue(element, out var running);
+        bool revealing = running != null && visual.Clip == running.Clip;
+        // A shrink while a reveal is going is the height settling (a long note first measures a little too tall,
+        // then corrects itself a few milliseconds later): keep revealing, towards the corrected height. Dropping
+        // the reveal there drew the whole note at once, over the cards below.
+        if (to < from && !revealing)
+        {
+            Grows.Remove(element);
+            return;
+        }
+        var clip = running?.Clip;
+        if (clip == null || visual.Clip != clip)
+        {
+            // Absolute edges, generous on every side but the bottom (the element's composition size isn't reliable).
+            clip = c.CreateRectangleClip(-10000, -10000, 10000, (float)from);
+            visual.Clip = clip;
+        }
+        // Timed by the whole growth, like the merged fall of the cards below when the height settles over two passes.
+        double origin = clip == running?.Clip ? running!.Origin : from;
+        float d = (float)Math.Max(0, to - origin), end = (float)to, bump = (float)Math.Min(4, d * 0.04);
+        var a = c.CreateScalarKeyFrameAnimation();
+        a.InsertExpressionKeyFrame(0, "this.StartingValue"); // from wherever an earlier reveal has got to
+        a.InsertKeyFrame(0.72f, end, c.CreateCubicBezierEasingFunction(new(0.5f, 0f), new(0.9f, 0.6f)));
+        a.InsertKeyFrame(0.86f, end - bump, c.CreateCubicBezierEasingFunction(new(0.2f, 0.6f), new(0.4f, 1f)));
+        a.InsertKeyFrame(1, end, c.CreateCubicBezierEasingFunction(new(0.6f, 0f), new(0.8f, 0.6f)));
+        a.Duration = TimeSpan.FromMilliseconds(FallMs(d));
+        var state = new GrowState(clip, origin);
+        Grows.AddOrUpdate(element, state);
+        var batch = c.CreateScopedBatch(Microsoft.UI.Composition.CompositionBatchTypes.Animation);
+        clip.StartAnimation("Bottom", a);
+        batch.End();
+        batch.Completed += (_, _) =>
+        {
+            // Done: unclip, unless a newer reveal took over meanwhile.
+            if (Grows.TryGetValue(element, out var now) && ReferenceEquals(now, state))
+            {
+                if (visual.Clip == clip) visual.Clip = null;
+                Grows.Remove(element);
+            }
+        };
+    }
+
+    private sealed record GrowState(Microsoft.UI.Composition.RectangleClip Clip, double Origin);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, GrowState> Grows = new();
+
     private sealed record MoveState(DateTime Start, double From, int Ms, int Frame, double Left, double Dy);
 
     // Frame counter for PlayMove, ticking only on the frame after a move (no per-frame work while nothing moves).
