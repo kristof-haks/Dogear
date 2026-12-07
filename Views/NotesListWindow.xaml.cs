@@ -523,6 +523,7 @@ public sealed partial class NotesListWindow : Window
     private void SettingsButton_Click(object sender, RoutedEventArgs e)
     {
         _initializingSettings = true;
+        StartupSwitch.IsOn = Startup.IsEnabled;
         ConfirmDeleteSwitch.IsOn = NoteStore.Instance.ConfirmBeforeDelete;
         EditInListSwitch.IsOn = NoteStore.Instance.EditInList;
         (ThemeService.Mode switch { "light" => ThemeLight, "dark" => ThemeDark, _ => ThemeSystem }).IsChecked = true;
@@ -541,6 +542,11 @@ public sealed partial class NotesListWindow : Window
     }
 
     // ---------- settings ----------
+
+    private void StartupSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_initializingSettings) Startup.SetEnabled(StartupSwitch.IsOn);
+    }
 
     private void ConfirmDeleteSwitch_Toggled(object sender, RoutedEventArgs e)
     {
