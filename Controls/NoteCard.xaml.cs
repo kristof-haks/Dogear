@@ -20,11 +20,20 @@ public sealed partial class NoteCard : UserControl
     public Note Note { get; private set; }
     public bool IsExpanded { get; private set; }
 
+    /// <summary>
+    /// What fills the space the card gives up while it slides shut: nothing when a picture of the open card is
+    /// shown there (see <see cref="CaptureCloseShotAsync"/>), otherwise the card's background colour.
+    /// </summary>
+    public Windows.UI.Color? ClosingFill => CloseShotHost.Visibility == Visibility.Visible ? null : _bg.Color;
+
     /// <summary>Raised just before this card expands, so the list can collapse any other expanded card.</summary>
     public event Action<NoteCard>? Expanding;
 
     /// <summary>Raised after the card collapses (the list re-sorts then).</summary>
     public event Action<NoteCard>? Collapsed;
+
+    /// <summary>Raised when a collapsed card is pressed (it will open on release).</summary>
+    public event Action<NoteCard>? Pressing;
 
     /// <summary>Inserts an image (e.g. a screenshot) into the inline editor.</summary>
     public async Task InsertImageAsync(Windows.Storage.Streams.IRandomAccessStream stream)
@@ -70,6 +79,8 @@ public sealed partial class NoteCard : UserControl
         EmptyText.Foreground = _placeholder;
         Fold.Fill = _fold;
         HoverOverlay.Background = _overlay;
+        CloseFill.Fill = _bg;
+        CardRoot.SizeChanged += CardRoot_SizeChanged;
         UiHelpers.StyleTextControl(Preview.Resources, UiHelpers.Transparent, _text, _placeholder);
         UiHelpers.StyleTextControl(InlineEditor.Resources, UiHelpers.Transparent, _text, _placeholder);
         InlineEditor.SelectionHighlightColor = _selection;
@@ -230,6 +241,7 @@ public sealed partial class NoteCard : UserControl
             Collapsed?.Invoke(this);
             return;
         }
+        ShowCloseShot();
         IsExpanded = false;
         InlineEditor.Visibility = Visibility.Collapsed;
         InlineToolbar.Visibility = Visibility.Collapsed;
@@ -283,10 +295,101 @@ public sealed partial class NoteCard : UserControl
 
     private void InlineEditor_KeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key == VirtualKey.Escape) { e.Handled = true; Collapse(); }
+        if (e.Key == VirtualKey.Escape) { e.Handled = true; CloseAsync(); }
     }
 
-    private void DoneButton_Click(object sender, RoutedEventArgs e) => Collapse();
+    private void DoneButton_Click(object sender, RoutedEventArgs e) => CloseAsync();
+
+    /// <summary>Collapses after taking a picture of the open card for the slide shut (a frame or so later).</summary>
+    private async void CloseAsync()
+    {
+        await CaptureCloseShotAsync();
+        Collapse();
+    }
+
+    // ---------- picture for the slide shut ----------
+
+    private Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap? _closeShot;
+    private System.Numerics.Vector2 _closeShotSize;
+    private DateTime _closeShotTime;
+
+    /// <summary>
+    /// Takes a picture of the open card, used if it collapses shortly after (the list calls this as another card
+    /// is pressed, so it's ready by the time that card opens and this one closes).
+    /// </summary>
+    public async Task CaptureCloseShotAsync()
+    {
+        if (!IsExpanded) return;
+        var shot = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        var size = CardRoot.ActualSize;
+        try { await shot.RenderAsync(CardRoot); }
+        catch (Exception ex) { Log.Error("Close picture", ex); return; }
+        _closeShot = shot;
+        _closeShotSize = size;
+        _closeShotTime = DateTime.UtcNow;
+    }
+
+    private void ShowCloseShot()
+    {
+        var shot = _closeShot;
+        _closeShot = null;
+        // Only a fresh picture of the card as it is now (not one from before more was typed).
+        if (shot == null || DateTime.UtcNow - _closeShotTime > TimeSpan.FromSeconds(2)
+            || Math.Abs(_closeShotSize.X - CardRoot.ActualSize.X) > 0.5 || Math.Abs(_closeShotSize.Y - CardRoot.ActualSize.Y) > 0.5)
+            return;
+        CloseShot.Source = shot;
+        CloseShot.Width = _closeShotSize.X;
+        CloseShot.Height = _closeShotSize.Y;
+        CloseFill.Height = 0;
+        _closeShotFading = false;
+        var picture = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(CloseShot);
+        picture.StopAnimation("Opacity");
+        picture.Opacity = 1;
+        CloseShotHost.Visibility = Visibility.Visible;
+        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(CloseShotHost).Opacity = 1;
+        // Normally removed when the slide ends; this covers a close that doesn't slide (e.g. mid window resize).
+        var fallback = DispatcherQueue.CreateTimer();
+        fallback.Interval = TimeSpan.FromMilliseconds(800);
+        fallback.IsRepeating = false;
+        fallback.Tick += (_, _) => { if (CloseShot.Source == shot) HideCloseShot(); };
+        fallback.Start();
+    }
+
+    private bool _closeShotFading;
+
+    /// <summary>
+    /// As the card shrinks behind the picture: the space it gave up is filled with its colour (under the picture),
+    /// and the picture fades into the real, short card while the edge is still sliding (40-70% of the way), so
+    /// nothing visibly switches once it has closed.
+    /// </summary>
+    private void CardRoot_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (CloseShotHost.Visibility != Visibility.Visible || e.NewSize.Height >= e.PreviousSize.Height) return;
+        Canvas.SetTop(CloseFill, e.NewSize.Height);
+        CloseFill.Width = e.NewSize.Width;
+        CloseFill.Height = Math.Max(0, _closeShotSize.Y - e.NewSize.Height + 4); // + the slide's small bounce
+        if (_closeShotFading) return; // the height settling over a second pass: the fade is already under way
+        _closeShotFading = true;
+        var picture = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(CloseShot);
+        var fade = picture.Compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0, 1);
+        fade.InsertKeyFrame(0.4f, 1);
+        fade.InsertKeyFrame(0.7f, 0);
+        fade.Duration = TimeSpan.FromMilliseconds(UiHelpers.FallMs(e.PreviousSize.Height - e.NewSize.Height));
+        picture.StartAnimation("Opacity", fade);
+    }
+
+    /// <summary>
+    /// Removes the picture once the card has slid shut. Hidden in the compositor at once, together with the list
+    /// removing the card's clip; the XAML change only lands a frame later, when the picture would show past the card.
+    /// </summary>
+    public void HideCloseShot()
+    {
+        if (CloseShotHost.Visibility != Visibility.Visible) return;
+        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(CloseShotHost).Opacity = 0;
+        CloseShotHost.Visibility = Visibility.Collapsed;
+        CloseShot.Source = null;
+    }
 
     // The formatting buttons get the toolbar's width minus the ✓ button and its margin.
     private void InlineToolbar_SizeChanged(object sender, SizeChangedEventArgs e) =>
@@ -383,6 +486,7 @@ public sealed partial class NoteCard : UserControl
     {
         if (IsExpanded || !e.GetCurrentPoint(CardRoot).Properties.IsLeftButtonPressed) return;
         SetPressed(true);
+        Pressing?.Invoke(this);
         if (CanDrag?.Invoke() == true)
         {
             _pressPoint = e.GetCurrentPoint(null).Position;

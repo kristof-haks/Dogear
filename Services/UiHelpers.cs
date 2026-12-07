@@ -185,8 +185,8 @@ public static partial class UiHelpers
 
     /// <summary>
     /// Animates an element from where it was drawn (<paramref name="dy"/> DIPs from its new layout position) to its
-    /// new place, like a block: moving down it falls (speeding up) and lands with a small bounce; moving up it
-    /// dips slightly, then rises and eases to a stop (the fall in reverse). Starts from wherever the element is
+    /// new place, like a block: moving down it falls (speeding up) and lands with a small bounce; moving up it does
+    /// the same upwards, so opening and closing look alike. Starts from wherever the element is
     /// currently drawn, so a move that interrupts another carries on smoothly.
     /// </summary>
     public static void PlayMove(UIElement element, double dy)
@@ -197,8 +197,8 @@ public static partial class UiHelpers
 
         // The whole trip is from where the element is drawn now, which includes what's left of a move still running
         // (a card's height often settles over two layout passes: the first starts a fall, the second adjusts it).
-        // Choosing fall or rise from this pass's dy alone would give a mid-fall correction the rise curve, which
-        // covers most of the distance in a frame or two, so the card seemed to land instantly.
+        // Choosing fall or rise from this pass's dy alone would give a mid-fall correction the rise curve, starting
+        // the move over and bouncing the wrong way.
         // Several layout passes can also land in one frame (one card closing as another opens). The compositor
         // hasn't drawn the first of those moves yet, so StartingValue is still where the element was before this
         // frame: replace it with one move covering all of this frame's passes, or the earlier ones would be lost
@@ -235,11 +235,11 @@ public static partial class UiHelpers
             a.InsertKeyFrame(0.86f, new System.Numerics.Vector3(0, -bump, 0), c.CreateCubicBezierEasingFunction(new(0.2f, 0.6f), new(0.4f, 1f)));
             a.InsertKeyFrame(1, System.Numerics.Vector3.Zero, c.CreateCubicBezierEasingFunction(new(0.6f, 0f), new(0.8f, 0.6f)));
         }
-        else // drawn below its place: dips, then rises, gliding to a stop over the whole move (not in a frame or two)
+        else // drawn below its place: the fall mirrored, rising (speeding up) and settling with a small bounce
         {
-            a.InsertExpressionKeyFrame(0.12f, $"this.StartingValue + Vector3(0, {(dy + bump).ToString(System.Globalization.CultureInfo.InvariantCulture)}, 0)",
-                c.CreateCubicBezierEasingFunction(new(0.3f, 0f), new(0.7f, 1f)));
-            a.InsertKeyFrame(1, System.Numerics.Vector3.Zero, c.CreateCubicBezierEasingFunction(new(0.33f, 0.6f), new(0.5f, 1f)));
+            a.InsertKeyFrame(0.72f, System.Numerics.Vector3.Zero, c.CreateCubicBezierEasingFunction(new(0.5f, 0f), new(0.9f, 0.6f)));
+            a.InsertKeyFrame(0.86f, new System.Numerics.Vector3(0, bump, 0), c.CreateCubicBezierEasingFunction(new(0.2f, 0.6f), new(0.4f, 1f)));
+            a.InsertKeyFrame(1, System.Numerics.Vector3.Zero, c.CreateCubicBezierEasingFunction(new(0.6f, 0f), new(0.8f, 0.6f)));
         }
         a.Duration = TimeSpan.FromMilliseconds(FallMs(trip));
         visual.StartAnimation("Translation", a);
@@ -248,12 +248,16 @@ public static partial class UiHelpers
     /// <summary>
     /// When an element grows from <paramref name="from"/> to <paramref name="to"/> DIPs tall, reveals it from the
     /// top down with the same timing and bounce as the fall of the cards below it (<see cref="PlayMove"/> of the
-    /// same distance), so the two stay edge to edge. Shrinking isn't animated (the cards below rise into the space).
+    /// same distance), so the two stay edge to edge. Shrinking slides its bottom edge up instead (see
+    /// <see cref="PlayShrink"/>).
     /// </summary>
-    public static void PlayGrow(UIElement element, double from, double to)
+    public static void PlayGrow(UIElement element, double from, double to, Windows.UI.Color? fill, Action? shrunk)
     {
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
         var c = visual.Compositor;
+        // Reopened while still closing: the editor shows, not the fill over it. (Not on a shrink: a closing card's
+        // height can settle over two passes, and the second carries on the same slide.)
+        if (to > from) RemoveShrinkFill(element);
         Grows.TryGetValue(element, out var running);
         bool revealing = running != null && visual.Clip == running.Clip;
         // A shrink while a reveal is going is the height settling (a long note first measures a little too tall,
@@ -262,6 +266,7 @@ public static partial class UiHelpers
         if (to < from && !revealing)
         {
             Grows.Remove(element);
+            PlayShrink(element, from, to, fill, shrunk);
             return;
         }
         var clip = running?.Clip;
@@ -295,6 +300,77 @@ public static partial class UiHelpers
             }
         };
     }
+
+    /// <summary>
+    /// When an element shrinks from <paramref name="from"/> to <paramref name="to"/> DIPs tall (a note closing),
+    /// slides its bottom edge up with the same timing as the rise of the cards below it (<see cref="PlayMove"/> of
+    /// the same distance), so the two stay edge to edge. The element is already its new size, so the space it gave
+    /// up is drawn in <paramref name="fill"/> (its background) until the edge has passed it, or, with no fill, by
+    /// the element itself (e.g. a picture of how it looked, reaching past its new size). <paramref name="done"/>
+    /// runs when the edge has arrived or a regrow takes over, in the same compositor commit as the clip going.
+    /// </summary>
+    private static void PlayShrink(UIElement element, double from, double to, Windows.UI.Color? fill, Action? done)
+    {
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
+        var c = visual.Compositor;
+        // A card's height can settle over two layout passes: carry on from where the edge is, down to the new height.
+        bool running = Shrinks.TryGetValue(element, out var state) && visual.Clip == state!.Clip;
+        float top = running ? state!.Top : (float)from, d = top - (float)to, bump = Math.Min(4, d * 0.04f);
+        if (!running)
+        {
+            Microsoft.UI.Composition.SpriteVisual? filler = null;
+            if (fill is { } color)
+            {
+                filler = c.CreateSpriteVisual();
+                filler.Brush = c.CreateColorBrush(color);
+                Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(element, filler);
+            }
+            state = new ShrinkState(c.CreateRectangleClip(-10000, -10000, 10000, top), filler, top, done);
+            visual.Clip = state.Clip;
+        }
+        if (state!.Filler is { } f)
+        {
+            f.Offset = new(0, (float)to, 0);
+            f.Size = new(element.ActualSize.X, d + bump);
+        }
+        state = state with { }; // a new identity, so only the latest animation cleans up
+        Shrinks.AddOrUpdate(element, state);
+
+        // The rise of PlayMove: speeding up, then settling with a small bounce.
+        var a = c.CreateScalarKeyFrameAnimation();
+        a.InsertExpressionKeyFrame(0, "this.StartingValue");
+        a.InsertKeyFrame(0.72f, (float)to, c.CreateCubicBezierEasingFunction(new(0.5f, 0f), new(0.9f, 0.6f)));
+        a.InsertKeyFrame(0.86f, (float)to + bump, c.CreateCubicBezierEasingFunction(new(0.2f, 0.6f), new(0.4f, 1f)));
+        a.InsertKeyFrame(1, (float)to, c.CreateCubicBezierEasingFunction(new(0.6f, 0f), new(0.8f, 0.6f)));
+        a.Duration = TimeSpan.FromMilliseconds(FallMs(d));
+        var clip = state.Clip;
+        var batch = c.CreateScopedBatch(Microsoft.UI.Composition.CompositionBatchTypes.Animation);
+        clip.StartAnimation("Bottom", a);
+        batch.End();
+        batch.Completed += (_, _) =>
+        {
+            if (!Shrinks.TryGetValue(element, out var now) || !ReferenceEquals(now, state)) return; // a newer one took over
+            RemoveShrinkFill(element);
+            if (visual.Clip == clip) visual.Clip = null;
+        };
+    }
+
+    private static void RemoveShrinkFill(UIElement element)
+    {
+        if (!Shrinks.TryGetValue(element, out var state)) return;
+        Shrinks.Remove(element);
+        // Hidden in the compositor right away, with the clip: detaching it only takes effect a frame later, and
+        // for that frame it showed between the cards below.
+        if (state.Filler != null)
+        {
+            state.Filler.IsVisible = false;
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(element, null);
+        }
+        state.Done?.Invoke();
+    }
+
+    private sealed record ShrinkState(Microsoft.UI.Composition.RectangleClip Clip, Microsoft.UI.Composition.SpriteVisual? Filler, float Top, Action? Done);
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, ShrinkState> Shrinks = new();
 
     private sealed record GrowState(Microsoft.UI.Composition.RectangleClip Clip, double Origin);
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, GrowState> Grows = new();

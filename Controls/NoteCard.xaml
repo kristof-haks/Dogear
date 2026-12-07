@@ -96,5 +96,13 @@
         <!-- Folded corner: shown while the note is open on the desktop. -->
         <Polygon x:Name="Fold" Grid.Row="2" Points="14,0 14,14 0,14"
                  HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+
+        <!-- While the card slides shut: a picture of it as it was open, so the text slides up with the edge instead
+             of being cut off first. A Canvas takes no room, so the picture can reach past the shrunk card. -->
+        <Canvas x:Name="CloseShotHost" Grid.RowSpan="4" IsHitTestVisible="False" Visibility="Collapsed">
+            <!-- Below the shrunk card: its colour, for when the picture has faded into the real (short) card. -->
+            <Rectangle x:Name="CloseFill" />
+            <Image x:Name="CloseShot" Stretch="Fill" />
+        </Canvas>
     </Grid>
 </UserControl>

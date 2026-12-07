@@ -192,6 +192,11 @@ public sealed partial class NotesListWindow : Window
             foreach (var other in _cards.Values.Where(c => c != expanding && c.IsExpanded).ToList()) other.Collapse();
         };
         card.Collapsed += _ => Reorder();
+        // The open card closes when this one opens (on release): picture it now for its slide shut.
+        card.Pressing += pressed =>
+        {
+            foreach (var other in _cards.Values.Where(c => c != pressed && c.IsExpanded)) _ = other.CaptureCloseShotAsync();
+        };
         card.CanDrag = () => SortMode == "custom" && string.IsNullOrEmpty(SearchBox.Text);
         card.DragMoved += Card_DragMoved;
         card.DragEnded += _ => SaveCustomOrder();
@@ -228,10 +233,11 @@ public sealed partial class NotesListWindow : Window
                 UiHelpers.PlayMove(card, was - top);
             _cardTops[card] = top;
             // A card that grew (a note opening) is revealed at the pace the cards below fall, so its editor never
-            // shows on top of them before they've moved out of the way.
+            // shows on top of them before they've moved out of the way; one that shrank (closing) slides shut as
+            // they rise.
             double height = card.ActualHeight;
             if (_cardHeights.TryGetValue(card, out var wasHeight) && Math.Abs(wasHeight - height) > 0.5 && _animateCards && !resized)
-                UiHelpers.PlayGrow(card, wasHeight, height);
+                UiHelpers.PlayGrow(card, wasHeight, height, card.ClosingFill, card.HideCloseShot);
             _cardHeights[card] = height;
         }
     }
