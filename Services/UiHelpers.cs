@@ -260,13 +260,16 @@ public static partial class UiHelpers
         if (to > from) RemoveShrinkFill(element);
         Grows.TryGetValue(element, out var running);
         bool revealing = running != null && visual.Clip == running.Clip;
-        // A shrink while a reveal is going is the height settling (a long note first measures a little too tall,
-        // then corrects itself a few milliseconds later): keep revealing, towards the corrected height. Dropping
-        // the reveal there drew the whole note at once, over the cards below.
-        if (to < from && !revealing)
+        // A small shrink while a reveal is going is the height settling (a long note first measures a little too
+        // tall, then corrects itself a few milliseconds later): keep revealing, towards the corrected height.
+        // Dropping the reveal there drew the whole note at once, over the cards below. A shrink back towards where
+        // the reveal started is the note closing again before it finished opening (quick clicking): slide shut
+        // from wherever the edge has got to.
+        bool settling = revealing && to > running!.Origin + (from - running.Origin) / 2;
+        if (to < from && !settling)
         {
             Grows.Remove(element);
-            PlayShrink(element, from, to, fill, shrunk);
+            PlayShrink(element, from, to, fill, shrunk, revealing ? running!.Clip : null);
             return;
         }
         var clip = running?.Clip;
@@ -309,7 +312,10 @@ public static partial class UiHelpers
     /// the element itself (e.g. a picture of how it looked, reaching past its new size). <paramref name="done"/>
     /// runs when the edge has arrived or a regrow takes over, in the same compositor commit as the clip going.
     /// </summary>
-    private static void PlayShrink(UIElement element, double from, double to, Windows.UI.Color? fill, Action? done)
+    /// <param name="openingClip">The clip of a reveal still going (closed before it finished opening): the slide
+    /// carries on from where that edge is.</param>
+    private static void PlayShrink(UIElement element, double from, double to, Windows.UI.Color? fill, Action? done,
+        Microsoft.UI.Composition.RectangleClip? openingClip = null)
     {
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
         var c = visual.Compositor;
@@ -325,7 +331,7 @@ public static partial class UiHelpers
                 filler.Brush = c.CreateColorBrush(color);
                 Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(element, filler);
             }
-            state = new ShrinkState(c.CreateRectangleClip(-10000, -10000, 10000, top), filler, top, done);
+            state = new ShrinkState(openingClip ?? c.CreateRectangleClip(-10000, -10000, 10000, top), filler, top, done);
             visual.Clip = state.Clip;
         }
         if (state!.Filler is { } f)
