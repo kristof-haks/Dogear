@@ -150,7 +150,7 @@ public sealed partial class NoteCard : UserControl
         Note = note;
         Timestamp.Text = InTrash ? DaysLeft(note) : UiHelpers.FormatTimestamp(note.Modified);
 
-        if (IsExpanded && origin != this && note.Rtf != _lastSavedRtf && !_dirty)
+        if (IsExpanded && !ReferenceEquals(origin, this) && note.Rtf != _lastSavedRtf && !_dirty)
         {
             // Edited in the desktop note window while open here too: show the new text, keep the caret roughly in place.
             int caret = InlineEditor.Document.Selection.StartPosition;
@@ -526,7 +526,7 @@ public sealed partial class NoteCard : UserControl
         if (IsExpanded || !e.GetCurrentPoint(CardRoot).Properties.IsLeftButtonPressed) return;
         SetPressed(true);
         if (!InTrash) Pressing?.Invoke(this);
-        if (!InTrash && CanDrag?.Invoke() == true)
+        if (!InTrash && CanReorder?.Invoke() == true)
         {
             _pressPoint = e.GetCurrentPoint(null).Position;
             CardRoot.CapturePointer(e.Pointer); // keep receiving moves when the pointer leaves the card
@@ -573,7 +573,7 @@ public sealed partial class NoteCard : UserControl
     // ---------- drag to reorder (custom sort) ----------
 
     /// <summary>Asked when the card is pressed: may it be dragged to a new place in the list?</summary>
-    public Func<bool>? CanDrag { get; set; }
+    public Func<bool>? CanReorder { get; set; }
 
     /// <summary>Raised as a dragged card moves (the list reorders around the pointer).</summary>
     public event Action<NoteCard, PointerRoutedEventArgs>? DragMoved;

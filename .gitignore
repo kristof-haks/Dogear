@@ -13,3 +13,6 @@ obj/
 # OS clutter
 Thumbs.db
 Desktop.ini
+
+# Installer and zip made by installer/build.ps1
+dist/

@@ -104,7 +104,7 @@ public sealed partial class NoteWindow : Window
     /// </summary>
     private void OnStoreNoteChanged(Note changed, object? origin)
     {
-        if (_closed || origin == this || changed.Id != Note.Id) return;
+        if (_closed || ReferenceEquals(origin, this) || changed.Id != Note.Id) return;
 
         if (changed.Rtf != Note.Rtf && !_dirty)
         {

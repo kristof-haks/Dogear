@@ -5,6 +5,11 @@
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>StickyNotes</RootNamespace>
+    <!-- Release version: shown in the exe's properties and used for the installer (see installer\build.ps1). -->
+    <Version>1.0.0</Version>
+    <Product>Sticky Notes</Product>
+    <AssemblyTitle>Sticky Notes</AssemblyTitle>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <AssemblyName>StickyNotes</AssemblyName>
     <Platforms>x64</Platforms>
     <Platform>x64</Platform>

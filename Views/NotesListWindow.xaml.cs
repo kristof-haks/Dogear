@@ -236,7 +236,7 @@ public sealed partial class NotesListWindow : Window
             foreach (var other in _cards.Values.Where(c => c != pressed && c.IsExpanded)) _ = other.CaptureCloseShotAsync();
         };
         WireSelection(card);
-        card.CanDrag = () => SortMode == "custom" && string.IsNullOrEmpty(SearchBox.Text) && _selection.Count == 0;
+        card.CanReorder = () => SortMode == "custom" && string.IsNullOrEmpty(SearchBox.Text) && _selection.Count == 0;
         card.DragMoved += Card_DragMoved;
         card.DragEnded += _ => SaveCustomOrder();
         _cards[n.Id] = card;
