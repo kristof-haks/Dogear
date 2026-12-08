@@ -381,7 +381,8 @@ public sealed partial class NotesListWindow : Window
             c.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (show) visible++;
         }
-        SetShown(EmptyState, _cards.Count == 0);
+        // "No notes yet" once the last card has finished fading out (not over it; RemoveCard calls back here).
+        SetShown(EmptyState, _cards.Count == 0 && CardsPanel.Children.Count == 0);
         NoResultsText.Visibility = _cards.Count > 0 && visible == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
