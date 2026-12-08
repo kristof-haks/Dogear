@@ -6,7 +6,7 @@ namespace Dogear.Services;
 
 /// <summary>Colors for one note in one theme.</summary>
 public sealed record NoteColors(
-    Color Header,      // focused header / unfocused strip / list card accent
+    Color Header,      // focused header / unfocused strip of a desktop note
     Color Body,        // note background
     Color Glyph,       // icons on the header
     Color Text,        // note text
@@ -63,13 +63,13 @@ public static class Palette
     public static NoteColors Get(string name, bool dark)
     {
         name = Normalize(name);
-        bool charcoal = name == DarkNote;
+        bool graphite = name == DarkNote;
         if (dark)
         {
             return new NoteColors(
                 Header: DarkHeaders[name],
                 Body: Hex("#2D2F34"),
-                Glyph: charcoal ? Hex("#E6E6E6") : Hex("#202020"),
+                Glyph: graphite ? Hex("#E6E6E6") : Hex("#202020"),
                 Text: Hex("#F2F2F2"),
                 Placeholder: Hex("#9E9E9E"),
                 Swatch: DarkHeaders[name],
@@ -80,11 +80,11 @@ public static class Palette
         return new NoteColors(
             Header: header,
             Body: body,
-            Glyph: charcoal ? Hex("#F2F2F2") : Hex("#202020"),
-            Text: charcoal ? Hex("#FFFFFF") : Hex("#202020"),
-            Placeholder: charcoal ? Hex("#D0D0D0") : Hex("#767676"),
+            Glyph: graphite ? Hex("#F2F2F2") : Hex("#202020"),
+            Text: graphite ? Hex("#FFFFFF") : Hex("#202020"),
+            Placeholder: graphite ? Hex("#D0D0D0") : Hex("#767676"),
             Swatch: header,
-            Overlay: charcoal ? Colors.White : Colors.Black,
+            Overlay: graphite ? Colors.White : Colors.Black,
             Accent: DarkHeaders[name]);
     }
 

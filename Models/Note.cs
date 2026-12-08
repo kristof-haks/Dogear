@@ -16,7 +16,7 @@ public sealed class Note
     public DateTime Created { get; set; } = DateTime.UtcNow;
     public DateTime Modified { get; set; } = DateTime.UtcNow;
 
-    /// <summary>When the note was moved to the trash (null: not in the trash). Changed only through NoteStore.Trash/Restore.</summary>
+    /// <summary>When the note was moved to the trash (null: not in the trash). Changed only by NoteStore (Trash, Restore, and notes synced from another PC).</summary>
     public DateTime? DeletedAt { get; set; }
 
     /// <summary>Last change to anything synced (text, colour, trash state); the newer copy wins when syncing.</summary>

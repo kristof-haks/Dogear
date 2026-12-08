@@ -8,7 +8,7 @@ namespace Dogear.Services;
 public sealed class NoteStore
 {
     // DataFolder must be initialised before Instance: the constructor reads it.
-    // DOGEAR_DATA overrides the location (used by automated tests so they never touch real notes).
+    // DOGEAR_DATA overrides the location: a separate data folder for testing, so real notes are never touched.
     public static string DataFolder { get; } = ResolveDataFolder();
 
     /// <summary>
@@ -41,9 +41,6 @@ public sealed class NoteStore
     public event Action<Note, object?>? NoteChanged;
     /// <summary>Raised when a note leaves the notes list: moved to the trash or deleted for good.</summary>
     public event Action<string>? NoteDeleted;
-
-    /// <summary>Raised when a note is deleted for good (not just moved to the trash).</summary>
-    public event Action<string>? NotePurged;
 
     /// <summary>Raised when what's in the trash changes.</summary>
     public event Action? TrashChanged;
@@ -209,7 +206,6 @@ public sealed class NoteStore
             cmd.ExecuteNonQuery();
         }
         NoteDeleted?.Invoke(id);
-        NotePurged?.Invoke(id);
         if (wasTrashed) TrashChanged?.Invoke();
     }
 

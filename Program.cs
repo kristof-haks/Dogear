@@ -8,7 +8,7 @@ namespace Dogear;
 /// <summary>Custom entry point: single-instance redirection and startup error logging.</summary>
 public static class Program
 {
-    // A custom data folder (tests) gets its own instance, so it never redirects into the real app.
+    // A separate data folder (DOGEAR_DATA, for testing) gets its own instance, so it never redirects into the real app.
     // (string.GetHashCode is randomised per process, so use the path text itself.)
     private static readonly string InstanceKey = "Dogear.Main." +
         new string((Environment.GetEnvironmentVariable("DOGEAR_DATA") ?? "").Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray());

@@ -12,7 +12,7 @@ AppId={{305247FD-F005-4AEC-8F0D-D311876FC7C3}
 AppName=Dogear
 AppVersion={#AppVersion}
 AppVerName=Dogear {#AppVersion}
-AppPublisher=kristof-haks
+AppPublisher=Christopher Hakker
 AppPublisherURL=https://github.com/kristof-haks/Dogear
 AppSupportURL=https://github.com/kristof-haks/Dogear/issues
 DefaultDirName={localappdata}\Programs\Dogear
@@ -32,7 +32,7 @@ UninstallDisplayName=Dogear
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-; Updating while the app runs: close it first (and offer to start it again after).
+; Updating while the app runs: close it first (the last page offers to open it again).
 CloseApplications=yes
 RestartApplications=no
 

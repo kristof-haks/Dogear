@@ -1,5 +1,3 @@
-using Microsoft.UI;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -39,14 +37,13 @@ public sealed partial class NoteWindow : Window
     private bool _deleted;
 
     // Brushes are created once and re-coloured in place, so every control that references them updates live.
-    private readonly SolidColorBrush _body = new(), _header = new(), _glyph = new(), _headerHover = new(), _headerPressed = new();
+    private readonly SolidColorBrush _body = new(), _glyph = new(), _headerHover = new(), _headerPressed = new();
     private readonly SolidColorBrush _text = new(), _placeholder = new(), _selection = new(), _separator = new();
     private readonly SolidColorBrush _tbFg = new(), _tbHover = new(), _tbPressed = new(), _tbChecked = new(), _tbCheckedHover = new();
     private readonly SolidColorBrush _menuBg = new(), _menuFg = new(), _menuHover = new(), _menuPressed = new();
-    private readonly SolidColorBrush _strip = new(); // unfocused colour strip
+    private Color _header, _strip; // the focused header colour and the (deeper) unfocused colour strip
     private readonly SolidColorBrush _headerFill = new(); // the header bar's own fill, blended between _header and _strip
     private bool _active;
-    private readonly SolidColorBrush _transparent = new(Colors.Transparent);
 
     public NoteWindow(Note note, AppWindow? anchor = null)
     {
@@ -229,44 +226,44 @@ public sealed partial class NoteWindow : Window
 
         // Header buttons (lightweight styling: these keys override the Button template's theme resources).
         var hr = HeaderButtons.Resources;
-        hr["ButtonBackground"] = _transparent;
+        hr["ButtonBackground"] = UiHelpers.Transparent;
         hr["ButtonBackgroundPointerOver"] = _headerHover;
         hr["ButtonBackgroundPressed"] = _headerPressed;
         hr["ButtonForeground"] = _glyph;
         hr["ButtonForegroundPointerOver"] = _glyph;
         hr["ButtonForegroundPressed"] = _glyph;
-        hr["ButtonBorderBrush"] = _transparent;
-        hr["ButtonBorderBrushPointerOver"] = _transparent;
-        hr["ButtonBorderBrushPressed"] = _transparent;
+        hr["ButtonBorderBrush"] = UiHelpers.Transparent;
+        hr["ButtonBorderBrushPointerOver"] = UiHelpers.Transparent;
+        hr["ButtonBorderBrushPressed"] = UiHelpers.Transparent;
 
         // Toolbar buttons.
         var tr = Toolbar.Resources;
         foreach (var state in new[] { "", "PointerOver", "Pressed", "Checked", "CheckedPointerOver", "CheckedPressed" })
         {
             tr["ToggleButtonForeground" + state] = _tbFg;
-            tr["ToggleButtonBorderBrush" + state] = _transparent;
+            tr["ToggleButtonBorderBrush" + state] = UiHelpers.Transparent;
         }
-        tr["ToggleButtonBackground"] = _transparent;
+        tr["ToggleButtonBackground"] = UiHelpers.Transparent;
         tr["ToggleButtonBackgroundPointerOver"] = _tbHover;
         tr["ToggleButtonBackgroundPressed"] = _tbPressed;
         tr["ToggleButtonBackgroundChecked"] = _tbChecked;
         tr["ToggleButtonBackgroundCheckedPointerOver"] = _tbCheckedHover;
         tr["ToggleButtonBackgroundCheckedPressed"] = _tbPressed;
-        tr["ButtonBackground"] = _transparent;
+        tr["ButtonBackground"] = UiHelpers.Transparent;
         tr["ButtonBackgroundPointerOver"] = _tbHover;
         tr["ButtonBackgroundPressed"] = _tbPressed;
         foreach (var state in new[] { "", "PointerOver", "Pressed" })
         {
             tr["ButtonForeground" + state] = _tbFg;
-            tr["ButtonBorderBrush" + state] = _transparent;
+            tr["ButtonBorderBrush" + state] = UiHelpers.Transparent;
         }
 
         // Editor: no box, no focus underline, note-coloured text and selection.
         var er = Editor.Resources;
         foreach (var state in new[] { "", "PointerOver", "Focused", "Disabled" })
         {
-            er["TextControlBackground" + state] = _transparent;
-            er["TextControlBorderBrush" + state] = _transparent;
+            er["TextControlBackground" + state] = UiHelpers.Transparent;
+            er["TextControlBorderBrush" + state] = UiHelpers.Transparent;
             er["TextControlForeground" + state] = _text;
             er["TextControlPlaceholderForeground" + state] = _placeholder;
         }
@@ -309,10 +306,10 @@ public sealed partial class NoteWindow : Window
         Root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
 
         _body.Color = c.Body;
-        _header.Color = c.Header;
+        _header = c.Header;
         // Light pastels are too close to the body for a thin strip to read; deepen the strip a little.
-        _strip.Color = dark ? c.Header : UiHelpers.Darken(c.Header, Note.Color == Palette.DarkNote ? 0 : 0.14);
-        _headerFill.Color = _active ? _header.Color : _strip.Color;
+        _strip = dark ? c.Header : UiHelpers.Darken(c.Header, Note.Color == Palette.DarkNote ? 0 : 0.14);
+        _headerFill.Color = _active ? _header : _strip;
         _glyph.Color = c.Glyph;
         var headerOverlay = Note.Color == Palette.DarkNote ? Color.FromArgb(255, 255, 255, 255) : Color.FromArgb(255, 0, 0, 0);
         _headerHover.Color = Palette.WithAlpha(headerOverlay, 0x1F);
@@ -320,7 +317,7 @@ public sealed partial class NoteWindow : Window
 
         _text.Color = c.Text;
         _placeholder.Color = c.Placeholder;
-        _selection.Color = dark ? Palette.WithAlpha(c.Header, 0x99) : Palette.WithAlpha(Darken(c.Header, 0.25), 0x99);
+        _selection.Color = dark ? Palette.WithAlpha(c.Header, 0x99) : Palette.WithAlpha(UiHelpers.Darken(c.Header, 0.25), 0x99);
         _separator.Color = Palette.WithAlpha(c.Overlay, 0x14);
 
         _tbFg.Color = dark ? Palette.Hex("#D0D0D0") : (Note.Color == Palette.DarkNote ? Palette.Hex("#F0F0F0") : Palette.Hex("#3A3A3A"));
@@ -343,9 +340,6 @@ public sealed partial class NoteWindow : Window
     }
 
     private void OnThemeChanged() => ApplyColors();
-
-    private static Color Darken(Color c, double amount) => Color.FromArgb(c.A,
-        (byte)(c.R * (1 - amount)), (byte)(c.G * (1 - amount)), (byte)(c.B * (1 - amount)));
 
     // ---------- focus state ----------
 
@@ -400,7 +394,7 @@ public sealed partial class NoteWindow : Window
         // Blend between the header colour and the (deeper) strip colour as it grows or shrinks.
         // The brush keeps the final colour itself (not held by the animation), so a later colour change still applies.
         var from = _headerFill.Color;
-        _headerFill.Color = active ? _header.Color : _strip.Color;
+        _headerFill.Color = active ? _header : _strip;
         var fade = new Microsoft.UI.Xaml.Media.Animation.ColorAnimation
         {
             From = from,
