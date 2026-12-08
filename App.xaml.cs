@@ -1,12 +1,12 @@
 using Microsoft.UI.Xaml;
-using StickyNotes.Services;
+using Dogear.Services;
 
-namespace StickyNotes;
+namespace Dogear;
 
 public partial class App : Application
 {
     /// <summary>Window/taskbar icon, copied next to the exe.</summary>
-    public static string IconPath { get; } = Path.Combine(AppContext.BaseDirectory, "Assets", "StickyNotes.ico");
+    public static string IconPath { get; } = Path.Combine(AppContext.BaseDirectory, "Assets", "Dogear.ico");
 
     public App()
     {
@@ -24,6 +24,7 @@ public partial class App : Application
             var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             NoteStore.Instance.Init();
             NoteStore.Instance.PurgeOldTrash();
+            Startup.MigrateOldEntry();
             ThemeService.Init();
             WindowManager.RestoreAtStartup();
             Sync.Init(dispatcher);
@@ -46,7 +47,7 @@ public partial class App : Application
     }
 }
 
-/// <summary>Appends errors to error.log in the data folder (%LOCALAPPDATA%\StickyNotes).</summary>
+/// <summary>Appends errors to error.log in the data folder (%LOCALAPPDATA%\Dogear).</summary>
 public static class Log
 {
     public static void Error(string context, Exception? ex)

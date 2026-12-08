@@ -1,6 +1,6 @@
-# Sticky Notes
+# Dogear
 
-[![Latest release](https://img.shields.io/github/v/release/kristof-haks/StickyNotes)](https://github.com/kristof-haks/StickyNotes/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/kristof-haks/Dogear)](https://github.com/kristof-haks/Dogear/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 
@@ -13,16 +13,16 @@ Fast, lightweight sticky notes for Windows. Notes stay right where you put them 
 
 ## Download
 
-Get the installer from the [latest release](https://github.com/kristof-haks/StickyNotes/releases/latest):
+Get the installer from the [latest release](https://github.com/kristof-haks/Dogear/releases/latest):
 
 | File | Use it to |
 | --- | --- |
-| `StickyNotes-Setup-<version>.exe` | Install for your account. No admin rights are needed, and it adds Sticky Notes to the Start menu. |
-| `StickyNotes-<version>-portable.zip` | Run without installing: unzip it anywhere and open `StickyNotes.exe`. |
+| `Dogear-Setup-<version>.exe` | Install for your account. No admin rights are needed, and it adds Dogear to the Start menu. |
+| `Dogear-<version>-portable.zip` | Run without installing: unzip it anywhere and open `Dogear.exe`. |
 
 Requires 64-bit Windows 10 (version 2004 or later) or Windows 11. Everything else is included.
 
-To update, run the newer installer; your notes are kept. To uninstall, go to **Settings → Apps → Installed apps → Sticky Notes**. Uninstalling leaves your notes in `%LOCALAPPDATA%\StickyNotes`; delete that folder to remove them as well.
+To update, run the newer installer; your notes are kept. To uninstall, go to **Settings → Apps → Installed apps → Dogear**. Uninstalling leaves your notes in `%LOCALAPPDATA%\Dogear`; delete that folder to remove them as well.
 
 ## Features
 
@@ -62,26 +62,26 @@ To update, run the newer installer; your notes are kept. To uninstall, go to **S
 
 ## Privacy
 
-Notes are stored only on your PC, in `%LOCALAPPDATA%\StickyNotes\notes.db`. The app has no accounts, telemetry or network access of its own. If you turn on Sync, each note is also written as a small `.json` file to the folder you choose, and your sync service (such as OneDrive) handles the rest.
+Notes are stored only on your PC, in `%LOCALAPPDATA%\Dogear\notes.db`. The app has no accounts, telemetry or network access of its own. If you turn on Sync, each note is also written as a small `.json` file to the folder you choose, and your sync service (such as OneDrive) handles the rest.
 
 ## Building from source
 
 Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (`winget install Microsoft.DotNet.SDK.8`). Visual Studio isn't needed.
 
 ```powershell
-git clone https://github.com/kristof-haks/StickyNotes
-cd StickyNotes
+git clone https://github.com/kristof-haks/Dogear
+cd Dogear
 dotnet run
 ```
 
 The app is built with WinUI 3 (Windows App SDK 1.6) and C#, and runs unpackaged. Close any running copy before rebuilding, because it locks the exe.
 
-To test without touching your real notes, set the `STICKYNOTES_DATA` environment variable to another folder; that copy runs as its own instance.
+To test without touching your real notes, set the `DOGEAR_DATA` environment variable to another folder; that copy runs as its own instance.
 
 ### Releasing
 
-Set `<Version>` in `StickyNotes.csproj`, commit, then push a matching tag (for example `git tag v1.1.0` and `git push origin v1.1.0`). The [Release workflow](.github/workflows/release.yml) builds the installer and portable zip and publishes them as a GitHub release. To build them locally, install [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`) and run `installer\build.ps1`; the files are written to `dist\`.
+Set `<Version>` in `Dogear.csproj`, commit, then push a matching tag (for example `git tag v1.1.0` and `git push origin v1.1.0`). The [Release workflow](.github/workflows/release.yml) builds the installer and portable zip and publishes them as a GitHub release. To build them locally, install [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`) and run `installer\build.ps1`; the files are written to `dist\`.
 
 ## License
 
-[MIT](LICENSE). Sticky Notes is an independent project and is not affiliated with Microsoft.
+[MIT](LICENSE).

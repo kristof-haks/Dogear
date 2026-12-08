@@ -4,18 +4,20 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using StickyNotes.Controls;
-using StickyNotes.Interop;
-using StickyNotes.Models;
-using StickyNotes.Services;
+using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Dogear.Controls;
+using Dogear.Interop;
+using Dogear.Models;
+using Dogear.Services;
 using Windows.Graphics;
 using Windows.System;
 using WinRT.Interop;
-using AppBar = StickyNotes.Interop.AppBar;
+using AppBar = Dogear.Interop.AppBar;
 
-namespace StickyNotes.Views;
+namespace Dogear.Views;
 
-/// <summary>The "Sticky Notes" list window: new note, search, cards for every note, settings.</summary>
+/// <summary>The "Dogear" list window: new note, search, cards for every note, settings.</summary>
 public sealed partial class NotesListWindow : Window
 {
     private const double DefaultWidth = 360;  // DIPs
@@ -27,7 +29,7 @@ public sealed partial class NotesListWindow : Window
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _boundsTimer;
 
     private readonly SolidColorBrush _bg = new(), _search = new(), _text = new(), _subtle = new(),
-        _btnHover = new(), _btnPressed = new(), _sep = new(), _paper = new(), _bar = new();
+        _btnHover = new(), _btnPressed = new(), _sep = new(), _bar = new();
     private readonly Dictionary<string, NoteCard> _trashCards = new();
     private bool _initializingSettings;
     private readonly MinSizeHook _minSize;
@@ -166,7 +168,7 @@ public sealed partial class NotesListWindow : Window
     {
         Root.Background = _bg;
         UiHelpers.StyleButton(TopBar.Resources, _text, UiHelpers.Transparent, _btnHover, _btnPressed);
-        UiHelpers.StyleButton(TitleRow.Resources, _text, UiHelpers.Transparent, _btnHover, _btnPressed);
+        UiHelpers.StyleButton(SearchRow.Resources, _text, UiHelpers.Transparent, _btnHover, _btnPressed);
         UiHelpers.StyleButton(SettingsTopBar.Resources, _text, UiHelpers.Transparent, _btnHover, _btnPressed);
         UiHelpers.StyleButton(TrashTopBar.Resources, _text, UiHelpers.Transparent, _btnHover, _btnPressed);
         UiHelpers.StyleButton(SelectionBar.Resources, _text, UiHelpers.Transparent, _btnHover, _btnPressed);
@@ -175,20 +177,24 @@ public sealed partial class NotesListWindow : Window
         TrashTitle.Foreground = _text;
         TrashHint.Foreground = _subtle;
         TrashEmptyText.Foreground = _subtle;
+        TrashEmptyHint.Foreground = _subtle;
         TrashHint.Text = $"Notes here are deleted for good after {NoteStore.TrashDays.Days} days.";
+        TrashEmptyHint.Text = $"Deleted notes stay here for {NoteStore.TrashDays.Days} days.";
         SyncHint.Foreground = _subtle;
         SyncFolderText.Foreground = _subtle;
         SyncStatusText.Foreground = _subtle;
         Sep3.Background = _sep;
         UiHelpers.StyleTextControl(SearchBox.Resources, _search, _text, _subtle);
         SearchIcon.Foreground = _subtle;
-        TitleText.Foreground = _text;
         SettingsTitle.Foreground = _text;
         EmptyText.Foreground = _subtle;
         NoResultsText.Foreground = _subtle;
-        Sparkle1.Foreground = _subtle;
-        Sparkle2.Foreground = _subtle;
-        EmptyPaper.Background = _paper;
+        BinLid.Stroke = _subtle;
+        BinBody.Stroke = _subtle;
+        // The empty-state pictures are the app icon (the empty list) and its front note (the empty Trash),
+        // rendered by tools\make-icon.cs, so they always match the icon. Same in light and dark.
+        EmptyPicture.Source = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "Dogear.png")));
+        TrashNotePicture.Source = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "Assets", "DogearNote.png")));
         Sep1.Background = _sep;
         Sep2.Background = _sep;
     }
@@ -207,7 +213,6 @@ public sealed partial class NotesListWindow : Window
         _btnHover.Color = Palette.WithAlpha(overlay, 0x14);
         _btnPressed.Color = Palette.WithAlpha(overlay, 0x24);
         _sep.Color = Palette.WithAlpha(overlay, 0x22);
-        _paper.Color = dark ? Palette.Hex("#3A3A3A") : Palette.Hex("#E2E2E2");
         _bar.Color = search;
         foreach (var card in _cards.Values.Concat(_trashCards.Values)) card.ApplyTheme();
     }
@@ -323,9 +328,34 @@ public sealed partial class NotesListWindow : Window
         });
     }
 
-    /// <summary>"The trash is empty" once the last card has finished fading out (not over the leaving cards).</summary>
-    private void UpdateTrashEmpty() =>
-        TrashEmptyText.Visibility = TrashPanel.Children.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>"Nothing in the trash" once the last card has finished fading out (not over the leaving cards).</summary>
+    private void UpdateTrashEmpty()
+    {
+        bool empty = TrashPanel.Children.Count == 0;
+        SetShown(TrashEmptyState, empty);
+        // The empty state says how long notes stay; the hint and "Empty trash" are only for a trash with notes in it.
+        TrashHint.Visibility = EmptyTrashButton.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Shows or hides an empty-state picture; showing it fades it in while it rises a little.</summary>
+    private static void SetShown(FrameworkElement element, bool show)
+    {
+        bool was = element.Visibility == Visibility.Visible;
+        element.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show || was) return;
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(250);
+        var fade = new DoubleAnimation { From = 0, To = 1, Duration = duration, EasingFunction = ease };
+        Storyboard.SetTarget(fade, element);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        var rise = new DoubleAnimation { From = 10, To = 0, Duration = duration, EasingFunction = ease };
+        Storyboard.SetTarget(rise, element.RenderTransform);
+        Storyboard.SetTargetProperty(rise, "Y");
+        var story = new Storyboard();
+        story.Children.Add(fade);
+        story.Children.Add(rise);
+        story.Begin();
+    }
 
     /// <summary>Sorts the cards (see <see cref="SortMode"/>); applies the search filter and empty states.</summary>
     private void Reorder()
@@ -351,7 +381,7 @@ public sealed partial class NotesListWindow : Window
             c.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (show) visible++;
         }
-        EmptyState.Visibility = _cards.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SetShown(EmptyState, _cards.Count == 0);
         NoResultsText.Visibility = _cards.Count > 0 && visible == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -461,7 +491,7 @@ public sealed partial class NotesListWindow : Window
             return null;
         }
         if (!string.IsNullOrEmpty(SearchBox.Text)) SearchBox.Text = "";
-        var note = NoteStore.Instance.Create(NoteStore.Instance.GetSetting("lastColor") ?? "Yellow");
+        var note = NoteStore.Instance.Create(NoteStore.Instance.GetSetting("lastColor") ?? Palette.Default);
         if (!_cards.TryGetValue(note.Id, out var card)) card = AddCard(note);
         foreach (var c in _cards.Values.Where(c => c.IsExpanded).ToList()) c.Collapse();
         Reorder();
@@ -870,8 +900,8 @@ public sealed partial class NotesListWindow : Window
         SyncStatusText.Text = Sync.Enabled ? Sync.Status : "";
         SyncStatusText.Visibility = SyncStatusText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         AboutText.Text = Sync.Enabled
-            ? "Sticky Notes. Your notes are stored on this PC and synced through the folder above."
-            : "Sticky Notes. Your notes are stored only on this PC.";
+            ? "Dogear. Your notes are stored on this PC and synced through the folder above."
+            : "Dogear. Your notes are stored only on this PC.";
     }
 
     private void ConfirmDeleteSwitch_Toggled(object sender, RoutedEventArgs e)

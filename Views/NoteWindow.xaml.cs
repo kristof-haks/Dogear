@@ -5,9 +5,9 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using StickyNotes.Interop;
-using StickyNotes.Models;
-using StickyNotes.Services;
+using Dogear.Interop;
+using Dogear.Models;
+using Dogear.Services;
 using Windows.Graphics;
 using Windows.Storage.Pickers;
 using Windows.Storage.Streams;
@@ -17,7 +17,7 @@ using Windows.UI;
 using WinRT.Interop;
 using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 
-namespace StickyNotes.Views;
+namespace Dogear.Views;
 
 public sealed partial class NoteWindow : Window
 {
@@ -311,10 +311,10 @@ public sealed partial class NoteWindow : Window
         _body.Color = c.Body;
         _header.Color = c.Header;
         // Light pastels are too close to the body for a thin strip to read; deepen the strip a little.
-        _strip.Color = dark ? c.Header : UiHelpers.Darken(c.Header, Note.Color == "Charcoal" ? 0 : 0.14);
+        _strip.Color = dark ? c.Header : UiHelpers.Darken(c.Header, Note.Color == Palette.DarkNote ? 0 : 0.14);
         _headerFill.Color = _active ? _header.Color : _strip.Color;
         _glyph.Color = c.Glyph;
-        var headerOverlay = Note.Color == "Charcoal" ? Color.FromArgb(255, 255, 255, 255) : Color.FromArgb(255, 0, 0, 0);
+        var headerOverlay = Note.Color == Palette.DarkNote ? Color.FromArgb(255, 255, 255, 255) : Color.FromArgb(255, 0, 0, 0);
         _headerHover.Color = Palette.WithAlpha(headerOverlay, 0x1F);
         _headerPressed.Color = Palette.WithAlpha(headerOverlay, 0x33);
 
@@ -323,7 +323,7 @@ public sealed partial class NoteWindow : Window
         _selection.Color = dark ? Palette.WithAlpha(c.Header, 0x99) : Palette.WithAlpha(Darken(c.Header, 0.25), 0x99);
         _separator.Color = Palette.WithAlpha(c.Overlay, 0x14);
 
-        _tbFg.Color = dark ? Palette.Hex("#D0D0D0") : (Note.Color == "Charcoal" ? Palette.Hex("#F0F0F0") : Palette.Hex("#3A3A3A"));
+        _tbFg.Color = dark ? Palette.Hex("#D0D0D0") : (Note.Color == Palette.DarkNote ? Palette.Hex("#F0F0F0") : Palette.Hex("#3A3A3A"));
         _tbHover.Color = Palette.WithAlpha(c.Overlay, 0x14);
         _tbPressed.Color = Palette.WithAlpha(c.Overlay, 0x26);
         _tbChecked.Color = Palette.WithAlpha(c.Overlay, 0x1D);
@@ -465,6 +465,7 @@ public sealed partial class NoteWindow : Window
 
     private void Editor_TextChanged(object sender, RoutedEventArgs e)
     {
+        RichText.SyncPlaceholder(Editor);
         if (_loading || _settling) return;
         ScheduleSave();
     }
@@ -498,7 +499,7 @@ public sealed partial class NoteWindow : Window
     private void UpdateTitle()
     {
         var first = Note.PlainText.Split('\r', '\n').FirstOrDefault(l => !string.IsNullOrWhiteSpace(l))?.Trim();
-        Title = string.IsNullOrEmpty(first) ? "Sticky Note" : first.Length > 60 ? first[..60] + "…" : first;
+        Title = string.IsNullOrEmpty(first) ? "Dogear note" : first.Length > 60 ? first[..60] + "…" : first;
     }
 
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)

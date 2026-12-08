@@ -28,13 +28,13 @@ jobs:
         shell: pwsh
         run: |
           if ("${{ github.ref_type }}" -eq "tag") { ./installer/build.ps1 -Version ("${{ github.ref_name }}".TrimStart('v')) }
-          else { ./installer/build.ps1 } # the version in StickyNotes.csproj
+          else { ./installer/build.ps1 } # the version in Dogear.csproj
 
       - name: Upload build (manual runs)
         if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v4
         with:
-          name: StickyNotes-build
+          name: Dogear-build
           path: dist/*
 
       - name: Publish release
@@ -44,10 +44,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $notes = @"
-          **Download ``StickyNotes-Setup-$("${{ github.ref_name }}".TrimStart('v')).exe`` below and run it.** It installs for your account only (no admin needed) and adds Sticky Notes to the Start menu.
+          **Download ``Dogear-Setup-$("${{ github.ref_name }}".TrimStart('v')).exe`` below and run it.** It installs for your account only (no admin needed) and adds Dogear to the Start menu.
 
-          Prefer not to install? Download the ``-portable.zip``, unzip it anywhere and run ``StickyNotes.exe``.
+          Prefer not to install? Download the ``-portable.zip``, unzip it anywhere and run ``Dogear.exe``.
 
           Needs 64-bit Windows 10 (version 2004 or later) or Windows 11.
           "@
-          gh release create "${{ github.ref_name }}" (Get-ChildItem dist/*) --title "Sticky Notes ${{ github.ref_name }}" --notes $notes
+          gh release create "${{ github.ref_name }}" (Get-ChildItem dist/*) --title "Dogear ${{ github.ref_name }}" --notes $notes

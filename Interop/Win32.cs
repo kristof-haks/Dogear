@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace StickyNotes.Interop;
+namespace Dogear.Interop;
 
 internal static class Win32
 {

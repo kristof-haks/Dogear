@@ -3,7 +3,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Windows.Graphics;
 
-namespace StickyNotes.Interop;
+namespace Dogear.Interop;
 
 /// <summary>
 /// Makes one XAML element the window's drag area (caption region) without using WinUI's custom-title-bar mode.

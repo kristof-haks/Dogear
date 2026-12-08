@@ -3,7 +3,7 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 
-namespace StickyNotes.Services;
+namespace Dogear.Services;
 
 public static partial class UiHelpers
 {

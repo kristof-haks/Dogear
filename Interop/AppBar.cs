@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using Windows.Graphics;
 
-namespace StickyNotes.Interop;
+namespace Dogear.Interop;
 
 /// <summary>
 /// Registers a window as a Windows "app bar" docked to the left or right edge of a monitor. Windows then shrinks the
@@ -62,7 +62,7 @@ internal sealed class AppBar
     {
         _hwnd = hwnd;
         _move = move;
-        _callbackMessage = RegisterWindowMessage("StickyNotes.AppBar");
+        _callbackMessage = RegisterWindowMessage("Dogear.AppBar");
         _proc = Proc;
         SetWindowSubclass(hwnd, _proc, (IntPtr)0x4142, IntPtr.Zero);
     }

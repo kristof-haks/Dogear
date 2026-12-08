@@ -1,10 +1,10 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using StickyNotes.Models;
-using StickyNotes.Views;
+using Dogear.Models;
+using Dogear.Views;
 
-namespace StickyNotes.Services;
+namespace Dogear.Services;
 
 /// <summary>Tracks open note windows and the notes list; opens, creates, closes and deletes notes.</summary>
 public static class WindowManager
@@ -96,7 +96,7 @@ public static class WindowManager
 
     public static NoteWindow NewNote(AppWindow? anchor)
     {
-        var color = NoteStore.Instance.GetSetting("lastColor") ?? "Yellow";
+        var color = NoteStore.Instance.GetSetting("lastColor") ?? Palette.Default;
         var note = NoteStore.Instance.Create(color);
         return OpenNote(note, anchor);
     }

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Window
-    x:Class="StickyNotes.Views.NoteWindow"
+    x:Class="Dogear.Views.NoteWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Sticky Note">
+    Title="Dogear note">
 
     <Grid x:Name="Root">
         <Grid.RowDefinitions>
@@ -21,7 +21,7 @@
         <!-- Spans the toolbar row too, so showing/hiding the toolbar never resizes the editor (its text flashes out of
              place for a frame when it is resized). The toolbar's space is reserved with bottom padding instead. -->
         <RichEditBox x:Name="Editor" Grid.Row="1" Grid.RowSpan="2"
-                     PlaceholderText="Take a note..."
+                     PlaceholderText="Write something..."
                      FontSize="{StaticResource NoteFontSize}"
                      Padding="13,14,13,10"
                      BorderThickness="0"
@@ -107,17 +107,17 @@
                 </StackPanel.RenderTransform>
                 <Grid x:Name="SwatchRow" Height="56" />
                 <Button x:Name="NotesListItem" Style="{StaticResource NoteMenuItem}" Click="NotesListItem_Click"
-                        AutomationProperties.Name="Notes list">
+                        AutomationProperties.Name="All notes">
                     <StackPanel Orientation="Horizontal" Spacing="18">
                         <FontIcon Glyph="&#xE8A4;" FontSize="16" />
-                        <TextBlock Text="Notes list" />
+                        <TextBlock Text="All notes" />
                     </StackPanel>
                 </Button>
                 <Button x:Name="DeleteItem" Style="{StaticResource NoteMenuItem}" Click="DeleteItem_Click"
-                        AutomationProperties.Name="Delete note">
+                        AutomationProperties.Name="Move to trash">
                     <StackPanel Orientation="Horizontal" Spacing="18">
                         <FontIcon Glyph="&#xE74D;" FontSize="16" />
-                        <TextBlock Text="Delete note" />
+                        <TextBlock Text="Move to trash" />
                     </StackPanel>
                 </Button>
             </StackPanel>

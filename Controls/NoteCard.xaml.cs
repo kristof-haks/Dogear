@@ -4,12 +4,13 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using StickyNotes.Models;
-using StickyNotes.Services;
+using Microsoft.UI.Xaml.Media.Animation;
+using Dogear.Models;
+using Dogear.Services;
 using Windows.System;
 using DispatcherQueueTimer = Microsoft.UI.Dispatching.DispatcherQueueTimer;
 
-namespace StickyNotes.Controls;
+namespace Dogear.Controls;
 
 /// <summary>
 /// One note in the notes list. Collapsed: colour strip, timestamp (or … on hover), rich preview with search
@@ -73,7 +74,7 @@ public sealed partial class NoteCard : UserControl
     }
 
     private readonly SolidColorBrush _bg = new(), _strip = new(), _stamp = new(), _text = new(), _placeholder = new(),
-        _fold = new(), _overlay = new(), _hover = new(), _pressed = new(), _checked = new(), _selection = new();
+        _foldCut = new(), _foldFlap = new(), _foldShadow = new(), _foldCrease = new(), _overlay = new(), _hover = new(), _pressed = new(), _checked = new(), _selection = new();
     private readonly DispatcherQueueTimer _saveTimer;
     private string _query = "";
     private string? _previewKey;     // what the preview currently shows (rtf + query + theme)
@@ -90,7 +91,7 @@ public sealed partial class NoteCard : UserControl
         // Ease hover, press, expand and collapse instead of switching instantly.
         HoverOverlay.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(120) };
         CardRoot.OpacityTransition = new ScalarTransition { Duration = TimeSpan.FromMilliseconds(100) };
-        foreach (var e in new UIElement[] { CardButtons, Timestamp, Preview, EmptyText, Fold, InlineEditor, InlineToolbar })
+        foreach (var e in new UIElement[] { CardButtons, Timestamp, Preview, EmptyText, InlineEditor, InlineToolbar })
             UiHelpers.FadeOnShowHide(e, showMs: 140, hideMs: 90);
         // What a card swaps out when it opens or closes goes at once: the card resizes at once, so fading these
         // out left them drawn past its edge, or doubled with what replaces them.
@@ -105,7 +106,10 @@ public sealed partial class NoteCard : UserControl
         Strip.Background = _strip;
         Timestamp.Foreground = _stamp;
         EmptyText.Foreground = _placeholder;
-        Fold.Fill = _fold;
+        FoldCut.Fill = _foldCut;
+        FoldFlap.Fill = _foldFlap;
+        FoldShadow.Fill = _foldShadow;
+        FoldCrease.Stroke = _foldCrease;
         HoverOverlay.Background = _overlay;
         SelectRing.BorderBrush = _text;
         SelectCheck.Foreground = _text;
@@ -188,7 +192,10 @@ public sealed partial class NoteCard : UserControl
         _stamp.Color = dark ? c.Accent : Palette.WithAlpha(c.Text, 0xB0);
         _text.Color = c.Text;
         _placeholder.Color = c.Placeholder;
-        _fold.Color = dark ? Palette.Hex("#5C5C5C") : UiHelpers.Darken(c.Body, 0.18);
+        _foldCut.Color = Palette.List(dark).Background;
+        _foldFlap.Color = dark ? Palette.WithAlpha(c.Accent, 0x8C) : UiHelpers.Darken(c.Body, 0.2);
+        _foldShadow.Color = Palette.WithAlpha(Palette.Hex("#000000"), (byte)(dark ? 0x50 : 0x22));
+        _foldCrease.Color = Palette.WithAlpha(Palette.Hex("#FFFFFF"), (byte)(dark ? 0x40 : 0x99));
         _overlay.Color = Palette.WithAlpha(c.Overlay, 0x10);
         _hover.Color = Palette.WithAlpha(c.Overlay, 0x18);
         _pressed.Color = Palette.WithAlpha(c.Overlay, 0x28);
@@ -206,7 +213,7 @@ public sealed partial class NoteCard : UserControl
     private void RefreshPreview()
     {
         bool empty = Note.IsEmpty;
-        Fold.Visibility = Note.IsOpen && !IsExpanded ? Visibility.Visible : Visibility.Collapsed;
+        SetFold(Note.IsOpen && !IsExpanded, animate: true);
         if (IsExpanded) return;
 
         EmptyText.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
@@ -229,6 +236,40 @@ public sealed partial class NoteCard : UserControl
                 dark ? Palette.Hex("#FFFFFF") : Palette.Hex("#000000"));
     }
 
+    private bool? _foldShown;      // null until the card first shows (or hides) its folded corner
+    private Storyboard? _foldStory;
+
+    /// <summary>
+    /// Shows the dog-eared corner while the note is open on the desktop. When that changes it folds in (or back out)
+    /// from the corner; the first time, and when animate is false, it just appears or goes.
+    /// </summary>
+    private void SetFold(bool show, bool animate)
+    {
+        if (_foldShown == show) return;
+        bool first = _foldShown == null;
+        _foldShown = show;
+        _foldStory?.Stop();
+        if (first || !animate)
+        {
+            Fold.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            return;
+        }
+        Fold.Visibility = Visibility.Visible;
+        var ease = new CubicEase { EasingMode = show ? EasingMode.EaseOut : EasingMode.EaseIn };
+        var duration = TimeSpan.FromMilliseconds(show ? 220 : 160);
+        var story = new Storyboard();
+        foreach (var property in new[] { "ScaleX", "ScaleY" })
+        {
+            var a = new DoubleAnimation { From = show ? 0 : 1, To = show ? 1 : 0, Duration = duration, EasingFunction = ease };
+            Storyboard.SetTarget(a, FoldScale);
+            Storyboard.SetTargetProperty(a, property);
+            story.Children.Add(a);
+        }
+        if (!show) story.Completed += (_, _) => { if (_foldShown == false) Fold.Visibility = Visibility.Collapsed; };
+        _foldStory = story;
+        story.Begin();
+    }
+
     // ---------- expand / collapse (typing in the list) ----------
 
     public void Expand()
@@ -238,7 +279,7 @@ public sealed partial class NoteCard : UserControl
         IsExpanded = true;
         Preview.Visibility = Visibility.Collapsed;
         EmptyText.Visibility = Visibility.Collapsed;
-        Fold.Visibility = Visibility.Collapsed;
+        SetFold(false, animate: false);
         Timestamp.Visibility = Visibility.Collapsed;
         InlineEditor.Visibility = Visibility.Visible;
         InlineToolbar.Visibility = Visibility.Visible;
@@ -302,6 +343,7 @@ public sealed partial class NoteCard : UserControl
 
     private void InlineEditor_TextChanged(object sender, RoutedEventArgs e)
     {
+        RichText.SyncPlaceholder(InlineEditor);
         if (_loadingEditor || _settling || !IsExpanded) return;
         ScheduleSave();
     }
@@ -678,7 +720,7 @@ public sealed partial class NoteCard : UserControl
         menu.Items.Add(openClose);
         menu.Items.Add(SelectItem());
 
-        var delete = new MenuFlyoutItem { Text = "Delete note", Icon = new FontIcon { Glyph = "" } };
+        var delete = new MenuFlyoutItem { Text = "Move to trash", Icon = new FontIcon { Glyph = "" } };
         delete.Click += async (_, _) =>
         {
             _saveTimer.Stop();

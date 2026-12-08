@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.UI.Dispatching;
-using StickyNotes.Models;
+using Dogear.Models;
 
-namespace StickyNotes.Services;
+namespace Dogear.Services;
 
 /// <summary>
 /// Keeps notes the same across PCs through a OneDrive folder: each note is a small JSON file there (text, colour,
@@ -34,14 +34,19 @@ public static partial class Sync
 
     public static bool Enabled => NoteStore.Instance.GetSetting("syncEnabled") == "true";
 
-    /// <summary>The chosen folder, else StickyNotes in the user's OneDrive (null when OneDrive isn't set up).</summary>
+    /// <summary>
+    /// The chosen folder, else Dogear in the user's OneDrive (null when OneDrive isn't set up). A StickyNotes folder
+    /// there, from before the app was renamed, keeps being used if it exists and Dogear doesn't.
+    /// </summary>
     public static string? Folder => NoteStore.Instance.GetSetting("syncFolder") is { Length: > 0 } f ? f : DefaultFolder;
 
     private static string? DefaultFolder =>
         new[] { "OneDrive", "OneDriveCommercial", "OneDriveConsumer" }
             .Select(Environment.GetEnvironmentVariable)
             .FirstOrDefault(p => !string.IsNullOrEmpty(p) && Directory.Exists(p)) is { } root
-            ? Path.Combine(root, "StickyNotes")
+            ? (Directory.Exists(Path.Combine(root, "Dogear")) || !Directory.Exists(Path.Combine(root, "StickyNotes"))
+                ? Path.Combine(root, "Dogear")
+                : Path.Combine(root, "StickyNotes"))
             : null;
 
     public static void Init(DispatcherQueue ui)
@@ -303,7 +308,7 @@ public static partial class Sync
         public string Id { get; set; } = "";
         public string Rtf { get; set; } = "";
         public string PlainText { get; set; } = "";
-        public string Color { get; set; } = "Yellow";
+        public string Color { get; set; } = Palette.Default;
         public DateTime Created { get; set; }
         public DateTime Modified { get; set; }
         public DateTime? DeletedAt { get; set; }
@@ -318,7 +323,7 @@ public static partial class Sync
 
         public Note ToNote() => new()
         {
-            Id = Id, Rtf = Rtf, PlainText = PlainText, Color = Color,
+            Id = Id, Rtf = Rtf, PlainText = PlainText, Color = Palette.Normalize(Color),
             Created = Created, Modified = Modified, DeletedAt = DeletedAt, Stamp = Stamp,
         };
     }

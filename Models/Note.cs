@@ -1,4 +1,4 @@
-namespace StickyNotes.Models;
+namespace Dogear.Models;
 
 /// <summary>A single sticky note. Bounds are physical pixels on the virtual desktop; 0 width means "not placed yet".</summary>
 public sealed class Note
@@ -6,7 +6,7 @@ public sealed class Note
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Rtf { get; set; } = "";
     public string PlainText { get; set; } = "";
-    public string Color { get; set; } = "Yellow";
+    public string Color { get; set; } = Services.Palette.Default;
     public int X { get; set; }
     public int Y { get; set; }
     public int Width { get; set; }

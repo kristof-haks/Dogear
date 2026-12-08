@@ -1,22 +1,37 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
-using StickyNotes.Models;
+using Dogear.Models;
 
-namespace StickyNotes.Services;
+namespace Dogear.Services;
 
-/// <summary>SQLite-backed store for notes and settings in %LOCALAPPDATA%\StickyNotes\notes.db.</summary>
+/// <summary>SQLite-backed store for notes and settings in %LOCALAPPDATA%\Dogear\notes.db.</summary>
 public sealed class NoteStore
 {
     // DataFolder must be initialised before Instance: the constructor reads it.
-    // STICKYNOTES_DATA overrides the location (used by automated tests so they never touch real notes).
-    public static string DataFolder { get; } =
-        Environment.GetEnvironmentVariable("STICKYNOTES_DATA") is { Length: > 0 } custom
-            ? custom
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StickyNotes");
+    // DOGEAR_DATA overrides the location (used by automated tests so they never touch real notes).
+    public static string DataFolder { get; } = ResolveDataFolder();
 
-    /// <summary>Folder used by early builds; its contents are moved to <see cref="DataFolder"/> on first start.</summary>
-    private static string LegacyDataFolder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StickyNotesClassic");
+    /// <summary>
+    /// %LOCALAPPDATA%\Dogear. Notes saved before the app was renamed (in %LOCALAPPDATA%\StickyNotes, or StickyNotesClassic
+    /// from early builds) are moved there the first time. If that move fails (say an older copy of the app still has
+    /// them open), the old folder stays in use so no notes go missing; the move is tried again next start.
+    /// </summary>
+    private static string ResolveDataFolder()
+    {
+        if (Environment.GetEnvironmentVariable("DOGEAR_DATA") is { Length: > 0 } custom) return custom;
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var folder = Path.Combine(local, "Dogear");
+        if (Directory.Exists(folder)) return folder;
+        foreach (var name in new[] { "StickyNotes", "StickyNotesClassic" })
+        {
+            var old = Path.Combine(local, name);
+            if (!Directory.Exists(old)) continue;
+            try { Directory.Move(old, folder); return folder; }
+            catch (IOException) { return old; }
+            catch (UnauthorizedAccessException) { return old; }
+        }
+        return folder;
+    }
 
     public static NoteStore Instance { get; } = new();
 
@@ -43,7 +58,6 @@ public sealed class NoteStore
 
     public void Init()
     {
-        MigrateLegacyFolder();
         Directory.CreateDirectory(DataFolder);
         _conn = new SqliteConnection($"Data Source={DbPath}");
         _conn.Open();
@@ -53,7 +67,7 @@ public sealed class NoteStore
                 id TEXT PRIMARY KEY,
                 rtf TEXT NOT NULL DEFAULT '',
                 plain_text TEXT NOT NULL DEFAULT '',
-                color TEXT NOT NULL DEFAULT 'Yellow',
+                color TEXT NOT NULL DEFAULT 'Lemon',
                 x INTEGER NOT NULL DEFAULT 0,
                 y INTEGER NOT NULL DEFAULT 0,
                 width INTEGER NOT NULL DEFAULT 0,
@@ -93,21 +107,6 @@ public sealed class NoteStore
     /// <summary>Every note, in the trash or not (for syncing).</summary>
     public List<Note> GetEverything() => Query("", null);
 
-    /// <summary>Moves notes saved by early builds into the current data folder (only when the new one doesn't exist yet).</summary>
-    private static void MigrateLegacyFolder()
-    {
-        if (Environment.GetEnvironmentVariable("STICKYNOTES_DATA") is { Length: > 0 }) return; // custom (test) folder
-        try
-        {
-            if (Directory.Exists(LegacyDataFolder) && !Directory.Exists(DataFolder))
-                Directory.Move(LegacyDataFolder, DataFolder);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Moving notes from the old data folder", ex);
-        }
-    }
-
     private List<Note> Query(string where, string? id)
     {
         lock (_lock)
@@ -124,7 +123,7 @@ public sealed class NoteStore
                     Id = r.GetString(0),
                     Rtf = r.GetString(1),
                     PlainText = r.GetString(2),
-                    Color = r.GetString(3),
+                    Color = Palette.Normalize(r.GetString(3)),
                     X = r.GetInt32(4),
                     Y = r.GetInt32(5),
                     Width = r.GetInt32(6),
@@ -143,7 +142,7 @@ public sealed class NoteStore
 
     public Note Create(string color)
     {
-        var note = new Note { Color = color };
+        var note = new Note { Color = Palette.Normalize(color) };
         Save(note, null, touchModified: false);
         return note;
     }

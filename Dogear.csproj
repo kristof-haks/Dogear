@@ -4,13 +4,13 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
-    <RootNamespace>StickyNotes</RootNamespace>
+    <RootNamespace>Dogear</RootNamespace>
     <!-- Release version: shown in the exe's properties and used for the installer (see installer\build.ps1). -->
     <Version>1.0.0</Version>
-    <Product>Sticky Notes</Product>
-    <AssemblyTitle>Sticky Notes</AssemblyTitle>
+    <Product>Dogear</Product>
+    <AssemblyTitle>Dogear</AssemblyTitle>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
-    <AssemblyName>StickyNotes</AssemblyName>
+    <AssemblyName>Dogear</AssemblyName>
     <Platforms>x64</Platforms>
     <Platform>x64</Platform>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -20,7 +20,7 @@
     <!-- Lets `dotnet build` generate resources.pri without Visual Studio installed. -->
     <EnableMsixTooling>true</EnableMsixTooling>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets\StickyNotes.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\Dogear.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -28,7 +28,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="Assets\StickyNotes.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Dogear.ico" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Dogear.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\DogearNote.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- tools\ holds standalone file-based scripts (dotnet run), not app code. -->
+    <Compile Remove="tools\**" />
   </ItemGroup>
 
   <ItemGroup>

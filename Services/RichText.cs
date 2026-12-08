@@ -5,7 +5,7 @@ using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 
-namespace StickyNotes.Services;
+namespace Dogear.Services;
 
 /// <summary>Formatting, load/save, paste and image helpers shared by the note window and the list's inline editor.</summary>
 public static partial class RichText
@@ -79,9 +79,22 @@ public static partial class RichText
         p.ListType = p.ListType == MarkerType.Bullet ? MarkerType.None : MarkerType.Bullet;
     }
 
+    public const string Placeholder = "Write something...";
+
+    /// <summary>
+    /// Hides the "Write something..." hint while the first line is a bullet: an empty note can start with one, and
+    /// the hint would otherwise be drawn over the bullet.
+    /// </summary>
+    public static void SyncPlaceholder(RichEditBox e)
+    {
+        bool bullet = e.Document.GetRange(0, 0).ParagraphFormat.ListType is not (MarkerType.None or MarkerType.Undefined);
+        e.PlaceholderText = bullet ? "" : Placeholder;
+    }
+
     /// <summary>Reflects the formatting at the caret in toolbar toggles (bold, italic, underline, strike, bullets).</summary>
     public static void SyncToggles(RichEditBox e, ToggleButton bold, ToggleButton italic, ToggleButton underline, ToggleButton strike, ToggleButton bullets)
     {
+        SyncPlaceholder(e);
         var sel = e.Document.Selection;
         var f = sel.CharacterFormat;
         bold.IsChecked = f.Bold == FormatEffect.On;

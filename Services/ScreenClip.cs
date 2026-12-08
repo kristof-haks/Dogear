@@ -3,7 +3,7 @@ using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage.Streams;
 using Windows.System;
 
-namespace StickyNotes.Services;
+namespace Dogear.Services;
 
 /// <summary>
 /// Screenshot capture using Windows' own snipping overlay (the Win+Shift+S UI: rectangle, window, free-form, full
