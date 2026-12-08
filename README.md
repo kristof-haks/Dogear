@@ -1,70 +1,87 @@
 # Sticky Notes
 
-A desktop sticky notes app for Windows 11: lightweight colored notes that stay where you put them, plus a notes list you can search, edit in, and dock to the side of the screen. WinUI 3 / Windows App SDK 1.6, C#, .NET 8, unpackaged.
+[![Latest release](https://img.shields.io/github/v/release/kristof-haks/StickyNotes)](https://github.com/kristof-haks/StickyNotes/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
 
-An independent app, not affiliated with Microsoft or its Sticky Notes app. MIT licensed (see [LICENSE](LICENSE)).
+Fast, lightweight sticky notes for Windows. Notes stay right where you put them on the desktop, and a searchable notes list keeps everything in one place. You can edit notes in the list, dock it to the side of the screen, and optionally sync notes between PCs with OneDrive.
 
-## Install
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img alt="The notes list next to two sticky notes on the desktop" src="docs/screenshot-light.png" width="800">
+</picture>
 
-1. Open the [latest release](https://github.com/kristof-haks/StickyNotes/releases/latest) and download `StickyNotes-Setup-<version>.exe`.
-2. Run it. If Windows says *"Windows protected your PC"*, click **More info**, then **Run anyway**. The installer isn't code-signed yet, so Windows doesn't recognise it.
-3. That's it: it installs for your account only (no admin needed), adds **Sticky Notes** to the Start menu, and opens it.
+## Download
 
-Nothing else is needed: .NET and the Windows App SDK are included. Requires 64-bit Windows 10 (version 2004 or later) or Windows 11.
+Get the installer from the [latest release](https://github.com/kristof-haks/StickyNotes/releases/latest):
 
-**Without installing:** download `StickyNotes-<version>-portable.zip` instead, unzip it anywhere and run `StickyNotes.exe`.
+| File | Use it to |
+| --- | --- |
+| `StickyNotes-Setup-<version>.exe` | Install for your account. No admin rights are needed, and it adds Sticky Notes to the Start menu. |
+| `StickyNotes-<version>-portable.zip` | Run without installing: unzip it anywhere and open `StickyNotes.exe`. |
 
-**Updating:** run the newer installer; it replaces the old version and keeps your notes.
+Requires 64-bit Windows 10 (version 2004 or later) or Windows 11. Everything else is included.
 
-**Uninstalling:** Settings → Apps → Installed apps → Sticky Notes → Uninstall. Your notes stay in `%LOCALAPPDATA%\StickyNotes` (delete that folder to remove them too).
+To update, run the newer installer; your notes are kept. To uninstall, go to **Settings → Apps → Installed apps → Sticky Notes**. Uninstalling leaves your notes in `%LOCALAPPDATA%\StickyNotes`; delete that folder to remove them as well.
 
-## Build and run
+## Features
 
-Requires the .NET 8 SDK (`winget install Microsoft.DotNet.SDK.8`). Visual Studio is not needed.
+**Notes on your desktop**
+- Borderless notes in seven colors, with light and dark themes that follow Windows or your choice.
+- Autosave as you type, and reopen in the same place.
+- Keep any note on top of other windows.
+- Rich text: bold, italic, underline, strikethrough, bullet lists, images, and screenshots taken straight into a note.
+
+**One list for everything**
+- Search all notes, with matches highlighted.
+- Sort by last edited, date created, or your own drag-and-drop order.
+- Edit notes right in the list; changes appear live in the desktop note.
+- Dock the list to the left or right edge of the screen, and other windows make room for it.
+
+**Organize and recover**
+- Select several notes with Ctrl+click, Shift+click or Select all to recolor or delete them together.
+- Deleted notes go to the Trash and can be restored for 7 days.
+
+**Sync between PCs (optional)**
+- Turn on Sync to keep notes the same on every PC that uses the same OneDrive folder, or any folder another sync service keeps up to date.
+- The newest edit wins, and each PC keeps its own window positions.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+N | New note |
+| Ctrl+W | Close note |
+| Ctrl+D | Delete note (moves it to the Trash) |
+| Ctrl+B / Ctrl+I / Ctrl+U | Bold / italic / underline |
+| Ctrl+T | Strikethrough |
+| Ctrl+Shift+L | Bullet list |
+| Ctrl+F | Search the notes list |
+| Ctrl+A | Select all cards in the list |
+| Esc | Clear the selection |
+
+## Privacy
+
+Notes are stored only on your PC, in `%LOCALAPPDATA%\StickyNotes\notes.db`. The app has no accounts, telemetry or network access of its own. If you turn on Sync, each note is also written as a small `.json` file to the folder you choose, and your sync service (such as OneDrive) handles the rest.
+
+## Building from source
+
+Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (`winget install Microsoft.DotNet.SDK.8`). Visual Studio isn't needed.
 
 ```powershell
 git clone https://github.com/kristof-haks/StickyNotes
 cd StickyNotes
-dotnet build
 dotnet run
 ```
 
-Or launch the built exe directly:
-`bin\x64\Debug\net8.0-windows10.0.19041.0\win-x64\StickyNotes.exe`
+The app is built with WinUI 3 (Windows App SDK 1.6) and C#, and runs unpackaged. Close any running copy before rebuilding, because it locks the exe.
 
-Close the app before rebuilding; a running copy locks the exe.
+To test without touching your real notes, set the `STICKYNOTES_DATA` environment variable to another folder; that copy runs as its own instance.
 
-## Features
+### Releasing
 
-- **Notes**: borderless colored windows. When focused, the header shows `+` (new note), pin (keep on top), `…` (color, notes list, delete) and `✕`. When unfocused, the header shrinks to a thin color strip. Notes autosave as you type and reopen where they were. Closing an empty note throws it away.
-- **Formatting**: bold, italic, underline, strikethrough, bullets, images and screenshots. Pasted text keeps that formatting but takes on the note's font, size and color. Pasted images (e.g. from Win+Shift+S) go in as pictures.
-- **Colors**: yellow, green, pink, purple, blue, gray, charcoal. There is a pastel light mode and a dark mode; Settings → Color chooses Light, Dark or your Windows mode.
-- **Notes list**: one card per note. The sort button orders them by last edited (the default), date created, or your own order (drag cards to rearrange). The search box filters notes and highlights matches. A folded corner marks notes that are open on the desktop.
-- **Editing in the list**: click a card (or `+`) to edit it right in the list. The mini toolbar has formatting, image, screenshot and ✓. A card's `…` button, or right-clicking it, gives color, open/close, select and delete; ↗ opens the note on the desktop. Edits sync live with the desktop note. Turn off Settings → "Edit notes right in this list" to have clicks open desktop notes instead.
-- **Select several**: Ctrl+click, Shift+click, or Select from a card's menu; Ctrl+A or Select all selects every card. The bar at the bottom deletes the selection, and right-clicking a selected card recolors them all.
-- **Trash**: deleting a note (menu, Ctrl+D, or a selection) moves it to the Trash, the bin button next to Sort. Notes there can be restored for 7 days, then are deleted for good. Settings → "Confirm before deleting" asks first.
-- **Screenshot**: the camera button in the list makes a new note from a snip; the camera button in a note inserts one. It uses Windows' snipping overlay, so the snip also lands on the clipboard.
-- **Dock**: the dock button docks the list to the left or right edge of its monitor. Other windows make room for it. The dock is remembered across restarts, and undocking returns the list to its floating spot.
-- **Keep on top**: the pin in a note's header. Outline means off, filled means on.
-- **Sync** (optional, off by default): Settings → Sync keeps notes the same on every PC that syncs with the same OneDrive folder (or any folder another sync app keeps in step). Each note is a small file there; the newest change wins. Where notes sit on the desktop stays per PC.
-- **Start with Windows**: Settings → "Start when I sign in to Windows".
-- **Keyboard**: Ctrl+N new note, Ctrl+W close, Ctrl+D delete, Ctrl+B/I/U, Ctrl+T strikethrough, Ctrl+Shift+L bullets, Ctrl+F search in the list, Ctrl+A select all cards, Esc clear the selection.
+Set `<Version>` in `StickyNotes.csproj`, commit, then push a matching tag (for example `git tag v1.1.0` and `git push origin v1.1.0`). The [Release workflow](.github/workflows/release.yml) builds the installer and portable zip and publishes them as a GitHub release. To build them locally, install [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`) and run `installer\build.ps1`; the files are written to `dist\`.
 
-## Data
+## License
 
-Notes are stored on your PC in `%LOCALAPPDATA%\StickyNotes\`, and nowhere else unless you turn on Sync:
-- `notes.db`: SQLite (notes as RTF + plain text, color, window bounds, open/pinned state, trash; settings)
-- `error.log`: unhandled errors, if any
-
-With Sync on, each note is also saved as a `.json` file in the sync folder you chose.
-
-Delete the folder to start fresh. Set the `STICKYNOTES_DATA` environment variable to use a different folder (handy for testing without touching your real notes); that copy runs as its own instance.
-
-The app icon is generated by `tools\make-icon.ps1`.
-
-## Releasing
-
-1. Set `<Version>` in `StickyNotes.csproj` (e.g. `1.1.0`) and commit.
-2. Tag and push: `git tag v1.1.0` then `git push origin v1.1.0`.
-
-The Release workflow (`.github/workflows/release.yml`) builds the installer and portable zip and publishes them as a GitHub release. To check the build first without publishing, run the workflow by hand (Actions → Release → Run workflow) and download its artifact. To build them locally instead, install Inno Setup (`winget install JRSoftware.InnoSetup`) and run `installer\build.ps1`; the files land in `dist\`.
+[MIT](LICENSE). Sticky Notes is an independent project and is not affiliated with Microsoft.
