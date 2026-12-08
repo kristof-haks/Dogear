@@ -68,6 +68,8 @@ public sealed partial class NoteWindow : Window
 
         LoadContent();
         ApplyColors();
+        Editor.Document.ClearUndoRedoHistory(); // colouring the loaded text isn't something to undo
+        RichText.UndoStepOnPause(Editor);
 
         ApplyPin();
         Root.Loaded += (_, _) => UiHelpers.NameButtonsFromTooltips(Root);

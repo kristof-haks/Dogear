@@ -90,6 +90,8 @@ public static partial class UiHelpers
     /// <summary>
     /// Sets the text colour run by run (each run has uniform formatting, so nothing else changes).
     /// Used for read-only previews, where the editor's automatic colour isn't reliably the theme foreground.
+    /// Runs that already have the colour are left alone: in an editor every change is an undo step, and this runs
+    /// after each autosave, so re-setting them would fill Ctrl+Z with invisible steps.
     /// </summary>
     public static void ForceTextColor(Microsoft.UI.Text.RichEditTextDocument doc, Windows.UI.Color color)
     {
@@ -100,7 +102,7 @@ public static partial class UiHelpers
             var run = doc.GetRange(pos, pos);
             run.Expand(Microsoft.UI.Text.TextRangeUnit.CharacterFormat);
             if (run.EndPosition <= pos) run.SetRange(pos, pos + 1);
-            run.CharacterFormat.ForegroundColor = color;
+            if (run.CharacterFormat.ForegroundColor != color) run.CharacterFormat.ForegroundColor = color;
             pos = run.EndPosition;
         }
     }

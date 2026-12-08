@@ -124,6 +124,7 @@ public sealed partial class NoteCard : UserControl
         _saveTimer.Interval = TimeSpan.FromMilliseconds(500);
         _saveTimer.IsRepeating = false;
         _saveTimer.Tick += (_, _) => SaveInline();
+        RichText.UndoStepOnPause(InlineEditor);
 
         Update(note, null);
         Loaded += (_, _) => UiHelpers.NameButtonsFromTooltips(CardRoot);

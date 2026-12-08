@@ -21,15 +21,37 @@ public static partial class RichText
         editor.Document.ClearUndoRedoHistory();
     }
 
-    /// <summary>Gives every run, and text typed at the caret, an explicit colour (stripped again when saving).</summary>
+    /// <summary>
+    /// Gives every run, and text typed at the caret, an explicit colour (stripped again when saving). Only what
+    /// doesn't have the colour yet is changed, so calling it again adds nothing to the undo history.
+    /// </summary>
     public static void ApplyTextColor(RichEditBox editor, Windows.UI.Color color)
     {
         bool ro = editor.IsReadOnly;
         editor.IsReadOnly = false;
         UiHelpers.ForceTextColor(editor.Document, color);
         var sel = editor.Document.Selection;
-        if (sel.Length == 0) sel.CharacterFormat.ForegroundColor = color;
+        if (sel.Length == 0 && sel.CharacterFormat.ForegroundColor != color) sel.CharacterFormat.ForegroundColor = color;
         editor.IsReadOnly = ro;
+    }
+
+    /// <summary>
+    /// The editor merges everything typed into one undo step until the caret moves, so one Ctrl+Z could take away
+    /// minutes of typing. This ends the step after a short pause in typing, like Word and Notepad do.
+    /// </summary>
+    public static void UndoStepOnPause(RichEditBox editor)
+    {
+        var timer = editor.DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(1);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) => EndUndoStep(editor.Document);
+        editor.TextChanged += (_, _) => { timer.Stop(); timer.Start(); };
+    }
+
+    private static void EndUndoStep(RichEditTextDocument doc)
+    {
+        doc.BeginUndoGroup();
+        doc.EndUndoGroup();
     }
 
     private static void LoadCore(RichEditBox editor, string rtf)
