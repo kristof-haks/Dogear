@@ -1,4 +1,6 @@
 # Pushing a tag like v1.0.0 builds the installer and portable zip and publishes them as a GitHub release.
+# A tag ending in -pre (v1.1.9-pre builds Dogear 1.1.9) is published as a prerelease instead: not marked latest, so
+# Dogear's update check never offers it (for testing an update before the real release).
 # Running it by hand (Actions -> Release -> Run workflow) only builds them, as a downloadable artifact, to check
 # the build without publishing anything.
 name: Release
@@ -27,7 +29,7 @@ jobs:
       - name: Build installer and zip
         shell: pwsh
         run: |
-          if ("${{ github.ref_type }}" -eq "tag") { ./installer/build.ps1 -Version ("${{ github.ref_name }}".TrimStart('v')) }
+          if ("${{ github.ref_type }}" -eq "tag") { ./installer/build.ps1 -Version ("${{ github.ref_name }}".TrimStart('v') -replace '-pre$', '') }
           else { ./installer/build.ps1 } # the version in Dogear.csproj
 
       - name: Upload build (manual runs)
@@ -43,11 +45,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $version = "${{ github.ref_name }}".TrimStart('v') -replace '-pre$', ''
+          $pre = if ("${{ github.ref_name }}" -like '*-pre') { '--prerelease', '--latest=false' } else { @() }
           $notes = @"
-          **Download ``Dogear-Setup-$("${{ github.ref_name }}".TrimStart('v')).exe`` below and run it.** It installs for your account only (no admin needed) and adds Dogear to the Start menu.
+          **Download ``Dogear-Setup-$version.exe`` below and run it.** It installs for your account only (no admin needed) and adds Dogear to the Start menu.
 
           Prefer not to install? Download the ``-portable.zip``, unzip it anywhere and run ``Dogear.exe``.
 
           Needs 64-bit Windows 10 (version 2004 or later) or Windows 11.
           "@
-          gh release create "${{ github.ref_name }}" (Get-ChildItem dist/*) --title "Dogear ${{ github.ref_name }}" --notes $notes
+          gh release create "${{ github.ref_name }}" (Get-ChildItem dist/*) --title "Dogear ${{ github.ref_name }}" --notes $notes @pre
