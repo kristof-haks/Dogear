@@ -31,15 +31,19 @@ To update, run the newer installer; your notes are kept. To uninstall, go to **S
 - Autosave as you type, and reopen in the same place.
 - Keep any note on top of other windows.
 - Rich text: bold, italic, underline, strikethrough, bullet lists, images, and screenshots taken straight into a note.
+- Checklists: press the bullet button again to turn bullets into tickable boxes; ticked items are struck through.
+- Press Ctrl+Alt+N anywhere in Windows for a new note.
 
 **One list for everything**
 - Search all notes, with matches highlighted.
 - Sort by last edited, date created, or your own drag-and-drop order.
 - Edit notes right in the list; changes appear live in the desktop note.
 - Dock the list to the left or right edge of the screen, and other windows make room for it.
+- A tray icon keeps Dogear one click away, even with every window closed (you can turn it off in Settings).
 
 **Organize and recover**
-- Select several notes with Ctrl+click, Shift+click or Select all to recolor or delete them together.
+- Select several notes with Ctrl+click, Shift+click or Select all to recolor, export or delete them together.
+- Export notes as Markdown files, one per note, with their bullets, checklists and formatting.
 - Deleted notes go to the Trash and can be restored for 7 days.
 
 **Sync between PCs (optional)**
@@ -50,12 +54,13 @@ To update, run the newer installer; your notes are kept. To uninstall, go to **S
 
 | Shortcut | Action |
 | --- | --- |
+| Ctrl+Alt+N | New note from anywhere (while Dogear is running) |
 | Ctrl+N | New note |
 | Ctrl+W | Close note |
 | Ctrl+D | Delete note (moves it to the Trash) |
 | Ctrl+B / Ctrl+I / Ctrl+U | Bold / italic / underline |
 | Ctrl+T | Strikethrough |
-| Ctrl+Shift+L | Bullet list |
+| Ctrl+Shift+L | Bullet list, then checklist, then plain text |
 | Ctrl+F | Search the notes list |
 | Ctrl+A | Select all cards in the list |
 | Esc | Clear the selection |
@@ -77,6 +82,10 @@ dotnet run
 The app is built with WinUI 3 (Windows App SDK 1.6) and C#, and runs unpackaged. Close any running copy before rebuilding, because it locks the exe.
 
 To test without touching your real notes, set the `DOGEAR_DATA` environment variable to another folder; that copy runs as its own instance.
+
+### Running the tests
+
+`.\tests\run.ps1` builds the app into a temp folder and runs the UI tests against it (`.\tests\run.ps1 tray sort` runs just those). Each test uses its own data folder, so your notes are never touched, and drives the app through UI Automation, so its windows appear on screen while it runs. The test helpers need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). GitHub runs the same build and tests on every push.
 
 ### Releasing
 

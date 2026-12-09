@@ -34,6 +34,7 @@ public sealed class Note
         (DeletedAt, Stamp) = (o.DeletedAt, o.Stamp);
     }
 
-    /// <summary>True when the note has no text and no embedded pictures.</summary>
-    public bool IsEmpty => string.IsNullOrWhiteSpace(PlainText) && !Rtf.Contains("\\pict", StringComparison.Ordinal);
+    /// <summary>True when the note has no text (empty checklist boxes don't count) and no embedded pictures.</summary>
+    public bool IsEmpty => PlainText.All(c => char.IsWhiteSpace(c) || c is '☐' or '☑')
+        && !Rtf.Contains("\\pict", StringComparison.Ordinal);
 }

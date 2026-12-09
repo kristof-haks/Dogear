@@ -70,6 +70,7 @@ public sealed partial class NoteWindow : Window
         ApplyColors();
         Editor.Document.ClearUndoRedoHistory(); // colouring the loaded text isn't something to undo
         RichText.UndoStepOnPause(Editor);
+        RichText.EnableChecklists(Editor);
 
         ApplyPin();
         Root.Loaded += (_, _) => UiHelpers.NameButtonsFromTooltips(Root);
@@ -537,6 +538,8 @@ public sealed partial class NoteWindow : Window
         FlushSave();
         _closed = true;
 
+        if (WindowManager.IsQuitting) return; // quitting from the tray: the note stays open for next time
+
         if (Note.IsEmpty)
         {
             // Closing an empty note throws it away.
@@ -697,7 +700,7 @@ public sealed partial class NoteWindow : Window
     private void Bullets_Click(object sender, RoutedEventArgs e) => ToggleBullets();
 
     private void ToggleStrikethrough() => Format(RichText.ToggleStrikethrough);
-    private void ToggleBullets() => Format(RichText.ToggleBullets);
+    private void ToggleBullets() => Format(RichText.CycleList);
 
     private void Format(Action<RichEditBox> apply)
     {

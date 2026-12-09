@@ -1,6 +1,7 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Dogear.Interop;
 using Dogear.Models;
 using Dogear.Views;
 
@@ -22,13 +23,52 @@ public static class WindowManager
     public static bool IsPositionTaken(int x, int y, int tolerance) =>
         Open.Values.Any(w => Math.Abs(w.AppWindow.Position.X - x) <= tolerance && Math.Abs(w.AppWindow.Position.Y - y) <= tolerance);
 
-    public static void RestoreAtStartup()
+    private static TrayIcon? _tray;
+
+    /// <summary>True while the app is quitting from the tray: windows close without marking their notes closed.</summary>
+    public static bool IsQuitting { get; private set; }
+
+    /// <param name="atSignIn">Started by Windows at sign-in (the "Start when I sign in" setting).</param>
+    public static void RestoreAtStartup(bool atSignIn)
     {
         var toOpen = NoteStore.Instance.GetAll().Where(n => n.IsOpen).ToList();
-        // Reopen every note that was open; with none open, show the notes list.
-        // The list also comes back if it was open (e.g. docked) when the app last ended.
+        // Reopen every note that was open; with none open, show the notes list (except at sign-in with the tray icon
+        // on: then Dogear starts quietly in the tray). The list also comes back if it was open (e.g. docked) when the
+        // app last ended.
         foreach (var n in toOpen) OpenNote(n);
-        if (toOpen.Count == 0 || NoteStore.Instance.GetSetting("listOpen") == "true") ShowList();
+        bool quiet = atSignIn && NoteStore.Instance.ShowInTray;
+        if ((toOpen.Count == 0 && !quiet) || NoteStore.Instance.GetSetting("listOpen") == "true") ShowList();
+    }
+
+    /// <summary>Creates the tray icon and the Ctrl+Alt+N shortcut, and applies the tray setting.</summary>
+    public static void InitTray()
+    {
+        _tray = new TrayIcon(App.IconPath, () => NewNote(null), ShowList, Quit);
+        ApplyTraySetting();
+    }
+
+    /// <summary>
+    /// Shows or hides the tray icon. While it's shown the app keeps running after its last window closes (so the
+    /// shortcut and the icon keep working); without it, closing the last window ends the app as before.
+    /// </summary>
+    public static void ApplyTraySetting()
+    {
+        bool on = NoteStore.Instance.ShowInTray;
+        _tray?.SetVisible(on);
+        Application.Current.DispatcherShutdownMode = on ? DispatcherShutdownMode.OnExplicitShutdown : DispatcherShutdownMode.OnLastWindowClose;
+        if (!on && Open.Count == 0 && _list == null) Quit(); // nothing left on screen to keep the app alive
+    }
+
+    /// <summary>Saves everything and ends the app. Open notes stay marked open, so they come back next time.</summary>
+    public static void Quit()
+    {
+        IsQuitting = true;
+        bool listWasOpen = _list != null;
+        foreach (var w in Open.Values.ToList()) w.Close();
+        _list?.Close();
+        if (listWasOpen) NoteStore.Instance.SetSetting("listOpen", "true");
+        _tray?.Dispose();
+        Application.Current.Exit();
     }
 
     /// <summary>A second launch of the app was redirected here.</summary>

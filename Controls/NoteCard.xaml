@@ -83,7 +83,7 @@
                 <ToggleButton x:Name="StrikeButton" Style="{StaticResource CardToolbarToggle}" Click="Strike_Click" ToolTipService.ToolTip="Strikethrough">
                     <FontIcon Glyph="&#xEDE0;" FontSize="13" />
                 </ToggleButton>
-                <ToggleButton x:Name="BulletButton" Style="{StaticResource CardToolbarToggle}" Click="Bullets_Click" ToolTipService.ToolTip="Toggle bullets">
+                <ToggleButton x:Name="BulletButton" Style="{StaticResource CardToolbarToggle}" Click="Bullets_Click" ToolTipService.ToolTip="Bullets / checklist">
                     <FontIcon Glyph="&#xE8FD;" FontSize="13" />
                 </ToggleButton>
                 <Button x:Name="ImageButton" Style="{StaticResource CardToolbarButton}" Click="Image_Click" ToolTipService.ToolTip="Add image">

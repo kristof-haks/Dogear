@@ -54,7 +54,7 @@
                     <FontIcon Glyph="&#xEDE0;" FontSize="14" />
                 </ToggleButton>
                 <ToggleButton x:Name="BulletButton" Style="{StaticResource NoteToolbarToggle}" Click="Bullets_Click"
-                              ToolTipService.ToolTip="Toggle bullets (Ctrl+Shift+L)">
+                              ToolTipService.ToolTip="Bullets / checklist (Ctrl+Shift+L)">
                     <FontIcon Glyph="&#xE8FD;" FontSize="14" />
                 </ToggleButton>
                 <Button x:Name="ImageButton" Style="{StaticResource NoteToolbarButton}" Click="Image_Click"

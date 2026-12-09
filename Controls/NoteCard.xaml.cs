@@ -125,6 +125,7 @@ public sealed partial class NoteCard : UserControl
         _saveTimer.IsRepeating = false;
         _saveTimer.Tick += (_, _) => SaveInline();
         RichText.UndoStepOnPause(InlineEditor);
+        RichText.EnableChecklists(InlineEditor);
 
         Update(note, null);
         Loaded += (_, _) => UiHelpers.NameButtonsFromTooltips(CardRoot);
@@ -495,7 +496,7 @@ public sealed partial class NoteCard : UserControl
     private void Italic_Click(object sender, RoutedEventArgs e) => Format(RichText.ToggleItalic);
     private void Underline_Click(object sender, RoutedEventArgs e) => Format(RichText.ToggleUnderline);
     private void Strike_Click(object sender, RoutedEventArgs e) => Format(RichText.ToggleStrikethrough);
-    private void Bullets_Click(object sender, RoutedEventArgs e) => Format(RichText.ToggleBullets);
+    private void Bullets_Click(object sender, RoutedEventArgs e) => Format(RichText.CycleList);
 
     private void Format(Action<RichEditBox> apply)
     {

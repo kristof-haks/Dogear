@@ -8,7 +8,10 @@ public static class Startup
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "Dogear";
     private const string OldValueName = "StickyNotes"; // used before the app was renamed
-    private static string Command => $"\"{Environment.ProcessPath}\"";
+    /// <summary>Added to the sign-in command, so the app can tell it was started by Windows (and start quietly in the tray).</summary>
+    public const string SignInArgument = "--startup";
+    private static string ExePath => $"\"{Environment.ProcessPath}\"";
+    private static string Command => $"{ExePath} {SignInArgument}";
 
     /// <summary>True when Windows will start this copy of the app at sign-in (an entry for a moved or older copy doesn't count).</summary>
     public static bool IsEnabled
@@ -16,7 +19,10 @@ public static class Startup
         get
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            return string.Equals(key?.GetValue(ValueName) as string, Command, StringComparison.OrdinalIgnoreCase);
+            var value = key?.GetValue(ValueName) as string;
+            // Versions before 1.1 wrote the exe path without the argument.
+            return string.Equals(value, Command, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, ExePath, StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -29,6 +35,9 @@ public static class Startup
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            // An entry from before 1.1 (exe path only): add the sign-in argument.
+            if (string.Equals(key?.GetValue(ValueName) as string, ExePath, StringComparison.OrdinalIgnoreCase))
+                key!.SetValue(ValueName, Command);
             if (key?.GetValue(OldValueName) is not string old) return;
             var oldExe = Path.Combine(AppContext.BaseDirectory, "StickyNotes.exe");
             if (!string.Equals(old.Trim('"'), oldExe, StringComparison.OrdinalIgnoreCase)) return;

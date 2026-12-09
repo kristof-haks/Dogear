@@ -95,12 +95,6 @@ public static partial class RichText
         f.Underline = f.Underline is UnderlineType.None or UnderlineType.Undefined ? UnderlineType.Single : UnderlineType.None;
     }
 
-    public static void ToggleBullets(RichEditBox e)
-    {
-        var p = e.Document.Selection.ParagraphFormat;
-        p.ListType = p.ListType == MarkerType.Bullet ? MarkerType.None : MarkerType.Bullet;
-    }
-
     public const string Placeholder = "Write something...";
 
     /// <summary>
@@ -113,7 +107,7 @@ public static partial class RichText
         e.PlaceholderText = bullet ? "" : Placeholder;
     }
 
-    /// <summary>Reflects the formatting at the caret in toolbar toggles (bold, italic, underline, strike, bullets).</summary>
+    /// <summary>Reflects the formatting at the caret in toolbar toggles (bold, italic, underline, strike, bullets/checklist).</summary>
     public static void SyncToggles(RichEditBox e, ToggleButton bold, ToggleButton italic, ToggleButton underline, ToggleButton strike, ToggleButton bullets)
     {
         SyncPlaceholder(e);
@@ -123,7 +117,7 @@ public static partial class RichText
         italic.IsChecked = f.Italic == FormatEffect.On;
         underline.IsChecked = f.Underline is not (UnderlineType.None or UnderlineType.Undefined);
         strike.IsChecked = f.Strikethrough == FormatEffect.On;
-        bullets.IsChecked = sel.ParagraphFormat.ListType == MarkerType.Bullet;
+        bullets.IsChecked = sel.ParagraphFormat.ListType == MarkerType.Bullet || IsChecklistItem(e.Document, sel.StartPosition);
     }
 
     // ---------- images ----------

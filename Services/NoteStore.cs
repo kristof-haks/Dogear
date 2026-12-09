@@ -296,6 +296,13 @@ public sealed class NoteStore
         set => SetSetting("editInList", value ? "true" : "false");
     }
 
+    /// <summary>Show the tray icon, and keep running after every window is closed. Default on.</summary>
+    public bool ShowInTray
+    {
+        get => GetSetting("trayIcon") != "false";
+        set => SetSetting("trayIcon", value ? "true" : "false");
+    }
+
     public void SetSetting(string key, string value)
     {
         lock (_lock)

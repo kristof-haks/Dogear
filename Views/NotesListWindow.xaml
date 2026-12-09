@@ -186,6 +186,10 @@
                     <TextBlock Text="General" FontSize="19" Margin="0,0,0,6" />
                     <ToggleSwitch x:Name="StartupSwitch" Header="Start when I sign in to Windows"
                                   Toggled="StartupSwitch_Toggled" />
+                    <ToggleSwitch x:Name="TraySwitch" Header="Show Dogear in the system tray"
+                                  Toggled="TraySwitch_Toggled" />
+                    <TextBlock x:Name="TrayHint" TextWrapping="Wrap" FontSize="12" Margin="0,-2,0,0"
+                               Text="Dogear keeps running after you close its windows, so Ctrl+Alt+N always opens a new note." />
                     <ToggleSwitch x:Name="ConfirmDeleteSwitch" Header="Confirm before deleting"
                                   Toggled="ConfirmDeleteSwitch_Toggled" />
                     <ToggleSwitch x:Name="EditInListSwitch" Header="Edit notes right in this list"
@@ -235,6 +239,10 @@
                 <Button x:Name="RestoreSelectedButton" Style="{StaticResource ListTopButton}" Height="48"
                         ToolTipService.ToolTip="Restore" Click="RestoreSelectedButton_Click">
                     <FontIcon Glyph="&#xE777;" FontSize="15" />
+                </Button>
+                <Button x:Name="ExportSelectedButton" Style="{StaticResource ListTopButton}" Height="48"
+                        ToolTipService.ToolTip="Export as Markdown" Click="ExportSelectedButton_Click">
+                    <FontIcon Glyph="&#xEDE1;" FontSize="15" />
                 </Button>
                 <Button x:Name="DeleteSelectedButton" Style="{StaticResource ListTopButton}" Height="48"
                         ToolTipService.ToolTip="Delete" Click="DeleteSelectedButton_Click">

@@ -26,7 +26,8 @@ public partial class App : Application
             NoteStore.Instance.PurgeOldTrash();
             Startup.MigrateOldEntry();
             ThemeService.Init();
-            WindowManager.RestoreAtStartup();
+            WindowManager.RestoreAtStartup(Environment.GetCommandLineArgs().Contains(Startup.SignInArgument));
+            WindowManager.InitTray();
             Sync.Init(dispatcher);
 
             // Notes left in the trash for 7 days are deleted for good (checked hourly while the app runs).

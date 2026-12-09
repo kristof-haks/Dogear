@@ -181,6 +181,8 @@ public sealed partial class NotesListWindow : Window
         TrashHint.Text = $"Notes here are deleted for good after {NoteStore.TrashDays.Days} days.";
         TrashEmptyHint.Text = $"Deleted notes stay here for {NoteStore.TrashDays.Days} days.";
         SyncHint.Foreground = _subtle;
+        TrayHint.Foreground = _subtle;
+        EditInListHint.Foreground = _subtle;
         SyncFolderText.Foreground = _subtle;
         SyncStatusText.Foreground = _subtle;
         Sep3.Background = _sep;
@@ -615,6 +617,7 @@ public sealed partial class NotesListWindow : Window
         StartupSwitch.IsOn = Startup.IsEnabled;
         ConfirmDeleteSwitch.IsOn = NoteStore.Instance.ConfirmBeforeDelete;
         EditInListSwitch.IsOn = NoteStore.Instance.EditInList;
+        TraySwitch.IsOn = NoteStore.Instance.ShowInTray;
         (ThemeService.Mode switch { "light" => ThemeLight, "dark" => ThemeDark, _ => ThemeSystem }).IsChecked = true;
         _initializingSettings = false;
 
@@ -703,6 +706,7 @@ public sealed partial class NotesListWindow : Window
         SelectionBar.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
         SelectionText.Text = $"{n} selected";
         RestoreSelectedButton.Visibility = OnTrashPage ? Visibility.Visible : Visibility.Collapsed;
+        ExportSelectedButton.Visibility = OnTrashPage ? Visibility.Collapsed : Visibility.Visible;
         SetLabel(DeleteSelectedButton, OnTrashPage ? "Delete forever" : "Delete");
         // Once everything shown is selected, the same button deselects it all.
         bool all = n > 0 && ShownCards().All(_selection.Contains);
@@ -749,6 +753,9 @@ public sealed partial class NotesListWindow : Window
                 colors.Items.Add(item);
             }
             menu.Items.Add(colors);
+            var export = new MenuFlyoutItem { Text = $"Export {n} notes", Icon = new FontIcon { Glyph = "" } };
+            export.Click += (_, _) => ExportSelected();
+            menu.Items.Add(export);
         }
         var delete = new MenuFlyoutItem
         {
@@ -769,6 +776,24 @@ public sealed partial class NotesListWindow : Window
         if (done) ClearSelection();
     }
 
+    /// <summary>Writes the selected notes as Markdown files into a folder the user picks, then opens that folder.</summary>
+    private async void ExportSelected()
+    {
+        var notes = SelectedIds().Select(NoteStore.Instance.Get).OfType<Note>().ToList();
+        if (notes.Count == 0 || await PickFolderAsync() is not { } folder) return;
+        try
+        {
+            Export.ToFolder(notes, folder);
+            ClearSelection();
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Export", ex);
+            SelectionText.Text = "Couldn't export";
+        }
+    }
+
     private void RestoreSelected()
     {
         foreach (var id in SelectedIds()) NoteStore.Instance.Restore(id);
@@ -787,6 +812,7 @@ public sealed partial class NotesListWindow : Window
         else SelectAll();
     }
     private void DeleteSelectedButton_Click(object sender, RoutedEventArgs e) => DeleteSelected();
+    private void ExportSelectedButton_Click(object sender, RoutedEventArgs e) => ExportSelected();
     private void RestoreSelectedButton_Click(object sender, RoutedEventArgs e) => RestoreSelected();
     private void CancelSelectionButton_Click(object sender, RoutedEventArgs e) => ClearSelection();
 
@@ -913,6 +939,13 @@ public sealed partial class NotesListWindow : Window
     private void EditInListSwitch_Toggled(object sender, RoutedEventArgs e)
     {
         if (!_initializingSettings) NoteStore.Instance.EditInList = EditInListSwitch.IsOn;
+    }
+
+    private void TraySwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_initializingSettings) return;
+        NoteStore.Instance.ShowInTray = TraySwitch.IsOn;
+        WindowManager.ApplyTraySetting();
     }
 
     private void Theme_Checked(object sender, RoutedEventArgs e)
