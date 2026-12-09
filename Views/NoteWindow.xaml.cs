@@ -220,6 +220,23 @@ public sealed partial class NoteWindow : Window
         NoteStore.Instance.Save(Note, this, touchModified: false); // persist the computed placement right away
     }
 
+    /// <summary>
+    /// Puts the caret in the editor once the window has settled in front. Taking the keyboard from another app
+    /// (Ctrl+Alt+N) moves the window's inner focus after activation, so focusing the editor then didn't last.
+    /// </summary>
+    public void FocusEditorWhenSettled()
+    {
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(150);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            if (!_closed && _active) Editor.Focus(FocusState.Keyboard); // even if it reports focus: that can be stale
+
+        };
+        timer.Start();
+    }
+
     /// <summary>Re-applies the saved bounds after the window is first shown (the first Activate can move it).</summary>
     public void EnsurePlacement()
     {

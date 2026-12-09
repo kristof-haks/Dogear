@@ -149,8 +149,9 @@ public static class WindowManager
     {
         var color = NoteStore.Instance.GetSetting("lastColor") ?? Palette.Default;
         var w = OpenNote(NoteStore.Instance.Create(color), at: Win32.CursorPosition());
-        // Activate alone can't take the focus from another app; the shortcut's key press allows this.
-        Win32.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(w));
+        // Activate alone can't take the keyboard from another app.
+        Win32.TakeForeground(WinRT.Interop.WindowNative.GetWindowHandle(w));
+        w.FocusEditorWhenSettled();
     }
 
     /// <summary>Moves a note to the trash, asking first if "Confirm before deleting" is on. Returns true if moved.</summary>

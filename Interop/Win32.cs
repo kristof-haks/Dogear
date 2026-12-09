@@ -22,7 +22,46 @@ internal static class Win32
     private static extern bool GetCursorPos(out POINT point);
 
     [DllImport("user32.dll")]
-    public static extern bool SetForegroundWindow(IntPtr hwnd);
+    private static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, IntPtr processId);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    private static extern bool AttachThreadInput(uint attach, uint attachTo, bool on);
+
+    [DllImport("user32.dll")]
+    private static extern bool BringWindowToTop(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetFocus(IntPtr hwnd);
+
+    /// <summary>
+    /// Brings a window to the front with the keyboard, while another app is in front (Ctrl+Alt+N). Activating it
+    /// alone makes it look active, but Windows can leave the keyboard with the other app; sharing that app's input
+    /// state for a moment lets the window take both.
+    /// </summary>
+    public static void TakeForeground(IntPtr hwnd)
+    {
+        uint other = GetWindowThreadProcessId(GetForegroundWindow(), IntPtr.Zero), me = GetCurrentThreadId();
+        bool attached = other != 0 && other != me && AttachThreadInput(me, other, true);
+        try
+        {
+            BringWindowToTop(hwnd);
+            SetForegroundWindow(hwnd);
+            SetFocus(hwnd);
+        }
+        finally
+        {
+            if (attached) AttachThreadInput(me, other, false);
+        }
+    }
 
     /// <summary>The mouse pointer's position on screen, in physical pixels.</summary>
     public static Windows.Graphics.PointInt32 CursorPosition()
