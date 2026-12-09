@@ -46,8 +46,19 @@ public static class WindowManager
     /// <summary>Creates the tray icon and the Ctrl+Alt+N shortcut, and applies the tray setting.</summary>
     public static void InitTray()
     {
-        _tray = new TrayIcon(App.IconPath, NewNoteAtPointer, ShowList, Quit, ending => IsQuitting = ending);
+        _tray = new TrayIcon(App.IconPath, NewNoteAtPointer, ShowList, Quit, ending => IsQuitting = ending,
+            () => Updater.Latest is { } r ? (Updater.IsInstalled ? $"Update to Dogear {r.Name}" : $"Download Dogear {r.Name}") : null,
+            () => _ = Updater.InstallAsync());
         ApplyTraySetting();
+        Updater.Changed += NotifyUpdate;
+    }
+
+    /// <summary>A newer version was found: say so from the tray icon, once per version.</summary>
+    private static void NotifyUpdate()
+    {
+        if (Updater.Latest is not { } r || NoteStore.Instance.GetSetting("updateNotified") == r.Name || !NoteStore.Instance.ShowInTray) return;
+        NoteStore.Instance.SetSetting("updateNotified", r.Name);
+        _tray?.ShowNotification($"Dogear {r.Name} is available", "Open the notes list or right-click this icon to update.");
     }
 
     /// <summary>

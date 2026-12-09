@@ -303,6 +303,13 @@ public sealed class NoteStore
         set => SetSetting("trayIcon", value ? "true" : "false");
     }
 
+    /// <summary>Check GitHub once a day for a newer Dogear. Default on.</summary>
+    public bool AutoUpdate
+    {
+        get => GetSetting("autoUpdate") != "false";
+        set => SetSetting("autoUpdate", value ? "true" : "false");
+    }
+
     public void SetSetting(string key, string value)
     {
         lock (_lock)

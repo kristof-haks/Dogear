@@ -31,7 +31,7 @@ foreach ($kind in 'normal', 'buttons') {
     if ($LASTEXITCODE -ne 0) { throw "Build failed ($kind)" }
 }
 
-$tests = [ordered]@{ windows = 'normal'; sort = 'normal'; checklist = 'normal'; tray = 'normal'; trash = 'buttons'; update = 'normal' }
+$tests = [ordered]@{ windows = 'normal'; sort = 'normal'; checklist = 'normal'; tray = 'normal'; trash = 'buttons'; update = 'normal'; autoupdate = 'normal' }
 $failed = @()
 foreach ($name in $tests.Keys) {
     if ($Only -and $name -notin $Only) { continue }

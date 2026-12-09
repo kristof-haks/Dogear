@@ -1,0 +1,33 @@
+# Installs Dogear 0.0.1 on a clean Windows runner and checks that its Update button upgrades it to 0.0.2, using a
+# release served on the runner itself (not GitHub). Runs when the updater or the installer changes, or by hand
+# (Actions -> Upgrade test -> Run workflow).
+name: Upgrade test
+
+on:
+  push:
+    branches: [main]
+    paths: ["Services/Updater.cs", "installer/**", "tests/ci/upgrade.ps1", ".github/workflows/upgrade.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # .NET 8 builds the app; .NET 10 runs the tests' helper scripts (dotnet run --file).
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Upgrade 0.0.1 to 0.0.2 with the Update button
+        shell: pwsh
+        run: ./tests/ci/upgrade.ps1

@@ -114,6 +114,8 @@ public sealed partial class NotesListWindow : Window
         NoteStore.Instance.TrashChanged += OnTrashChanged;
         Sync.StatusChanged += UpdateSyncText;
         ThemeService.ThemeChanged += ApplyTheme;
+        Updater.Changed += ShowUpdate;
+        ShowUpdate();
         Activated += OnActivated;
         Closed += (_, _) =>
         {
@@ -127,6 +129,7 @@ public sealed partial class NotesListWindow : Window
             NoteStore.Instance.TrashChanged -= OnTrashChanged;
             Sync.StatusChanged -= UpdateSyncText;
             ThemeService.ThemeChanged -= ApplyTheme;
+            Updater.Changed -= ShowUpdate;
         };
     }
 
@@ -183,6 +186,8 @@ public sealed partial class NotesListWindow : Window
         SyncHint.Foreground = _subtle;
         TrayHint.Foreground = _subtle;
         EditInListHint.Foreground = _subtle;
+        UpdateHint.Foreground = _subtle;
+        UpdateStatusText.Foreground = _subtle;
         SyncFolderText.Foreground = _subtle;
         SyncStatusText.Foreground = _subtle;
         Sep3.Background = _sep;
@@ -620,6 +625,7 @@ public sealed partial class NotesListWindow : Window
         ConfirmDeleteSwitch.IsOn = NoteStore.Instance.ConfirmBeforeDelete;
         EditInListSwitch.IsOn = NoteStore.Instance.EditInList;
         TraySwitch.IsOn = NoteStore.Instance.ShowInTray;
+        UpdateSwitch.IsOn = NoteStore.Instance.AutoUpdate;
         (ThemeService.Mode switch { "light" => ThemeLight, "dark" => ThemeDark, _ => ThemeSystem }).IsChecked = true;
         _initializingSettings = false;
 
@@ -919,8 +925,8 @@ public sealed partial class NotesListWindow : Window
         SyncStatusText.Text = Sync.Enabled ? Sync.Status : "";
         SyncStatusText.Visibility = SyncStatusText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         AboutText.Text = Sync.Enabled
-            ? "Dogear. Your notes are stored on this PC and synced through the folder above."
-            : "Dogear. Your notes are stored only on this PC.";
+            ? $"Dogear {Updater.CurrentName}. Your notes are stored on this PC and synced through the folder above."
+            : $"Dogear {Updater.CurrentName}. Your notes are stored only on this PC.";
     }
 
     private void ConfirmDeleteSwitch_Toggled(object sender, RoutedEventArgs e)
@@ -943,6 +949,44 @@ public sealed partial class NotesListWindow : Window
     private void Theme_Checked(object sender, RoutedEventArgs e)
     {
         if (!_initializingSettings && sender is RadioButton { Tag: string mode }) ThemeService.SetMode(mode);
+    }
+
+    // ---------- updates ----------
+
+    /// <summary>Shows the update banner (unless closed for this version) and the update status in Settings.</summary>
+    private void ShowUpdate()
+    {
+        if (Updater.Latest is { } release)
+        {
+            UpdateBar.Title = $"Dogear {release.Name} is available";
+            // While downloading, or if that failed, say so; otherwise the title says it all.
+            UpdateBar.Message = Updater.Busy || Updater.Status.StartsWith("Couldn't download") ? Updater.Status : "";
+            UpdateButton.Content = Updater.IsInstalled ? "Update" : "Download";
+            UpdateButton.IsEnabled = !Updater.Busy;
+        }
+        UpdateBar.IsOpen = Updater.Latest != null && !Updater.BannerDismissed;
+        // Settings offers it too (even with the banner closed), right under "Check for updates".
+        SettingsUpdateButton.Visibility = Updater.Latest != null ? Visibility.Visible : Visibility.Collapsed;
+        if (Updater.Latest is { } r)
+        {
+            SettingsUpdateButton.Content = (Updater.IsInstalled ? "Update to Dogear " : "Download Dogear ") + r.Name;
+            SettingsUpdateButton.IsEnabled = !Updater.Busy;
+        }
+        UpdateStatusText.Text = Updater.Status;
+        UpdateStatusText.Visibility = Updater.Status.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void UpdateButton_Click(object sender, RoutedEventArgs e) => _ = Updater.InstallAsync();
+
+    private void WhatsNewButton_Click(object sender, RoutedEventArgs e) => Updater.OpenPage();
+
+    private void UpdateBar_CloseButtonClick(InfoBar sender, object args) => Updater.DismissBanner();
+
+    private void CheckUpdatesButton_Click(object sender, RoutedEventArgs e) => _ = Updater.CheckAsync(manual: true);
+
+    private void UpdateSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_initializingSettings) NoteStore.Instance.AutoUpdate = UpdateSwitch.IsOn;
     }
 
     private void OpenFolder_Click(object sender, RoutedEventArgs e) =>

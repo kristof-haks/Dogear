@@ -12,6 +12,7 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="44" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
@@ -52,8 +53,18 @@
                 </Button>
             </Grid>
 
+            <!-- A newer Dogear is out (closing it hides it until the next version; the tray menu still offers it). -->
+            <InfoBar x:Name="UpdateBar" Grid.Row="1" Margin="13,2,13,10" CornerRadius="0" Severity="Informational"
+                     IsOpen="False" IsClosable="True" CloseButtonClick="UpdateBar_CloseButtonClick">
+                <InfoBar.ActionButton>
+                    <Button x:Name="UpdateButton" Content="Update" Click="UpdateButton_Click" />
+                </InfoBar.ActionButton>
+                <HyperlinkButton x:Name="WhatsNewButton" Content="What's new" Click="WhatsNewButton_Click"
+                                 Padding="0,0,0,10" Margin="0,-6,0,0" />
+            </InfoBar>
+
             <!-- Search, with the Trash and Sort buttons beside it. -->
-            <Grid x:Name="SearchRow" Grid.Row="1" Margin="13,2,5,12">
+            <Grid x:Name="SearchRow" Grid.Row="2" Margin="13,2,5,12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -73,7 +84,7 @@
                 </Button>
             </Grid>
 
-            <ScrollViewer x:Name="CardsScroller" Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer x:Name="CardsScroller" Grid.Row="3" VerticalScrollBarVisibility="Auto">
                 <Grid>
                     <StackPanel x:Name="CardsPanel" Spacing="10" Margin="13,0,13,13" />
                     <!-- No notes yet: the app icon. -->
@@ -220,6 +231,13 @@
                     <TextBlock x:Name="AboutText" TextWrapping="Wrap" FontSize="14"
                                Text="Dogear. Your notes are stored only on this PC." />
                     <HyperlinkButton Content="Open notes folder" Click="OpenFolder_Click" Padding="0,4" />
+                    <ToggleSwitch x:Name="UpdateSwitch" Header="Check for updates automatically" Margin="0,8,0,0"
+                                  Toggled="UpdateSwitch_Toggled" />
+                    <TextBlock x:Name="UpdateHint" TextWrapping="Wrap" FontSize="12" Margin="0,-2,0,0"
+                               Text="Once a day, Dogear asks GitHub whether a newer version is out. Nothing about your notes is sent." />
+                    <HyperlinkButton x:Name="CheckUpdatesButton" Content="Check for updates" Click="CheckUpdatesButton_Click" Padding="0,4" />
+                    <TextBlock x:Name="UpdateStatusText" TextWrapping="Wrap" FontSize="12" Visibility="Collapsed" />
+                    <Button x:Name="SettingsUpdateButton" Click="UpdateButton_Click" Margin="0,8,0,0" Visibility="Collapsed" />
                 </StackPanel>
             </ScrollViewer>
         </Grid>

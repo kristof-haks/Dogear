@@ -10,10 +10,11 @@ internal sealed class TrayIcon : IDisposable
 {
     private const uint WM_HOTKEY = 0x0312, WM_LBUTTONUP = 0x0202, WM_RBUTTONUP = 0x0205, WM_NULL = 0;
     private const uint WM_TRAY = 0x0400 + 1; // WM_USER + 1: the icon's mouse messages
-    private const uint NIM_ADD = 0, NIM_DELETE = 2, NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4;
+    private const uint NIM_ADD = 0, NIM_MODIFY = 1, NIM_DELETE = 2, NIF_MESSAGE = 1, NIF_ICON = 2, NIF_TIP = 4, NIF_INFO = 0x10;
+    private const uint NIIF_INFO = 1, NIIF_RESPECT_QUIET_TIME = 0x80, NIN_BALLOONUSERCLICK = 0x0400 + 5;
     private const uint MOD_ALT = 1, MOD_CONTROL = 2, MOD_NOREPEAT = 0x4000, VK_N = 0x4E;
     private const uint MF_STRING = 0, MF_SEPARATOR = 0x800, TPM_RIGHTBUTTON = 2, TPM_RETURNCMD = 0x100;
-    private const int CmdNewNote = 1, CmdShowList = 2, CmdQuit = 3, HotkeyId = 1;
+    private const int CmdNewNote = 1, CmdShowList = 2, CmdQuit = 3, CmdUpdate = 4, HotkeyId = 1;
 
     private delegate IntPtr WndProc(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
 
@@ -75,15 +76,19 @@ internal sealed class TrayIcon : IDisposable
     private readonly IntPtr _hwnd;
     private readonly uint _taskbarCreated;
     private readonly IntPtr _icon;
-    private readonly Action _newNote, _showList, _quit;
+    private readonly Action _newNote, _showList, _quit, _update;
     private readonly Action<bool> _sessionEnding;
+    private readonly Func<string?> _updateLabel;
     private const uint WM_QUERYENDSESSION = 0x0011, WM_ENDSESSION = 0x0016;
     private bool _shown;
 
     /// <param name="sessionEnding">Windows asked whether the app can end (true), or cancelled that (false).</param>
-    public TrayIcon(string iconPath, Action newNote, Action showList, Action quit, Action<bool> sessionEnding)
+    /// <param name="updateLabel">The menu item for a newer version ("Update to Dogear 1.2.0"), or null when there's none.</param>
+    /// <param name="update">Runs when that item is chosen.</param>
+    public TrayIcon(string iconPath, Action newNote, Action showList, Action quit, Action<bool> sessionEnding,
+        Func<string?> updateLabel, Action update)
     {
-        (_newNote, _showList, _quit, _sessionEnding) = (newNote, showList, quit, sessionEnding);
+        (_newNote, _showList, _quit, _sessionEnding, _updateLabel, _update) = (newNote, showList, quit, sessionEnding, updateLabel, update);
         _proc = Proc;
         var wc = new WNDCLASSEX
         {
@@ -120,6 +125,18 @@ internal sealed class TrayIcon : IDisposable
         _shown = visible;
     }
 
+    /// <summary>Shows a notification from the icon (if it's shown); clicking it opens the notes list.</summary>
+    public void ShowNotification(string title, string text)
+    {
+        if (!_shown) return;
+        var data = NewData();
+        data.uFlags = NIF_INFO;
+        data.szInfoTitle = title;
+        data.szInfo = text;
+        data.dwInfoFlags = NIIF_INFO | NIIF_RESPECT_QUIET_TIME;
+        Shell_NotifyIcon(NIM_MODIFY, ref data);
+    }
+
     /// <summary>Removes the icon and frees the shortcut (before the app exits).</summary>
     public void Dispose()
     {
@@ -148,7 +165,7 @@ internal sealed class TrayIcon : IDisposable
             if (msg == WM_TRAY)
             {
                 uint mouse = (uint)lParam.ToInt64() & 0xFFFF;
-                if (mouse == WM_LBUTTONUP) _showList();
+                if (mouse == WM_LBUTTONUP || mouse == NIN_BALLOONUSERCLICK) _showList();
                 else if (mouse == WM_RBUTTONUP) ShowMenu();
                 return IntPtr.Zero;
             }
@@ -169,6 +186,12 @@ internal sealed class TrayIcon : IDisposable
     private void ShowMenu()
     {
         var menu = CreatePopupMenu();
+        // A newer version is always offered here, even after its banner in the list was closed.
+        if (_updateLabel() is { } update)
+        {
+            AppendMenu(menu, MF_STRING, (UIntPtr)CmdUpdate, update);
+            AppendMenu(menu, MF_SEPARATOR, UIntPtr.Zero, null);
+        }
         AppendMenu(menu, MF_STRING, (UIntPtr)CmdNewNote, "New note\tCtrl+Alt+N");
         AppendMenu(menu, MF_STRING, (UIntPtr)CmdShowList, "Notes list");
         AppendMenu(menu, MF_SEPARATOR, UIntPtr.Zero, null);
@@ -184,6 +207,7 @@ internal sealed class TrayIcon : IDisposable
             case CmdNewNote: _newNote(); break;
             case CmdShowList: _showList(); break;
             case CmdQuit: _quit(); break;
+            case CmdUpdate: _update(); break;
         }
     }
 }

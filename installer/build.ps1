@@ -1,6 +1,7 @@
 # Builds the downloads for a release into dist\:
 #   Dogear-Setup-<version>.exe   installer (current user, no admin prompt)
 #   Dogear-<version>-portable.zip  unzip anywhere and run Dogear.exe
+#   SHA256SUMS.txt               their SHA-256 hashes (the app checks the installer against it before updating)
 # Needs the .NET 8 SDK and Inno Setup 6 (winget install JRSoftware.InnoSetup).
 # The version comes from <Version> in Dogear.csproj unless -Version is given (the release workflow passes the tag).
 param([string]$Version)
@@ -28,4 +29,6 @@ if ($LASTEXITCODE) { throw "Inno Setup failed" }
 
 Compress-Archive -Path "$publish\*" -DestinationPath (Join-Path $dist "Dogear-$Version-portable.zip") -CompressionLevel Optimal
 Remove-Item -Recurse -Force $publish
+@(Get-ChildItem $dist -File) | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } |
+    Set-Content (Join-Path $dist 'SHA256SUMS.txt') -Encoding ascii
 Get-ChildItem $dist | ForEach-Object { "{0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB) }

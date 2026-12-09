@@ -52,6 +52,8 @@ Name: "{autodesktop}\Dogear"; Filename: "{app}\Dogear.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\Dogear.exe"; Description: "Open Dogear"; Flags: nowait postinstall skipifsilent
+; Started by Dogear's own "Update" (silently, with /FROMAPP): open Dogear again once the update is in.
+Filename: "{app}\Dogear.exe"; Flags: nowait; Check: StartedFromApp
 
 [UninstallRun]
 ; Close the app so its files can be removed (notes in %LOCALAPPDATA%\Dogear are kept).
@@ -63,6 +65,15 @@ Type: dirifempty; Name: "{app}"
 
 [Code]
 const RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+
+// True when Dogear started this installer to update itself (see Services\Updater.cs).
+function StartedFromApp: Boolean;
+var I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/FROMAPP') = 0 then Result := True;
+end;
 
 // The app's "Start when I sign in to Windows" setting writes a Run value. Remove it on uninstall, but only when it
 // starts this installed copy (not, say, a copy built from source that uses the same value name).

@@ -29,6 +29,7 @@ public partial class App : Application
             WindowManager.RestoreAtStartup(Environment.GetCommandLineArgs().Contains(Startup.SignInArgument));
             WindowManager.InitTray();
             Sync.Init(dispatcher);
+            Updater.Init(dispatcher);
 
             // Notes left in the trash for 7 days are deleted for good (checked hourly while the app runs).
             _purgeTimer = dispatcher.CreateTimer();
