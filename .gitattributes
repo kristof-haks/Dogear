@@ -1,0 +1,7 @@
+# Text files are stored with LF in the repository and checked out with Windows (CRLF) line endings, whatever the
+# local core.autocrlf setting.
+* text=auto eol=crlf
+
+# Binary files: never touch their bytes.
+*.png binary
+*.ico binary
