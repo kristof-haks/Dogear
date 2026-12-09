@@ -25,7 +25,10 @@ public static class WindowManager
 
     private static TrayIcon? _tray;
 
-    /// <summary>True while the app is quitting from the tray: windows close without marking their notes closed.</summary>
+    /// <summary>
+    /// True while the app is quitting (from the tray, or Windows ending it): windows close without marking their notes
+    /// or the list closed.
+    /// </summary>
     public static bool IsQuitting { get; private set; }
 
     /// <param name="atSignIn">Started by Windows at sign-in (the "Start when I sign in" setting).</param>
@@ -43,7 +46,7 @@ public static class WindowManager
     /// <summary>Creates the tray icon and the Ctrl+Alt+N shortcut, and applies the tray setting.</summary>
     public static void InitTray()
     {
-        _tray = new TrayIcon(App.IconPath, NewNoteAtPointer, ShowList, Quit);
+        _tray = new TrayIcon(App.IconPath, NewNoteAtPointer, ShowList, Quit, ending => IsQuitting = ending);
         ApplyTraySetting();
     }
 
@@ -87,7 +90,7 @@ public static class WindowManager
             _list.Closed += (_, _) =>
             {
                 _list = null;
-                NoteStore.Instance.SetSetting("listOpen", "false");
+                if (!IsQuitting) NoteStore.Instance.SetSetting("listOpen", "false"); // quitting: it comes back next time
             };
             created = true;
         }

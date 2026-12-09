@@ -76,11 +76,14 @@ internal sealed class TrayIcon : IDisposable
     private readonly uint _taskbarCreated;
     private readonly IntPtr _icon;
     private readonly Action _newNote, _showList, _quit;
+    private readonly Action<bool> _sessionEnding;
+    private const uint WM_QUERYENDSESSION = 0x0011, WM_ENDSESSION = 0x0016;
     private bool _shown;
 
-    public TrayIcon(string iconPath, Action newNote, Action showList, Action quit)
+    /// <param name="sessionEnding">Windows asked whether the app can end (true), or cancelled that (false).</param>
+    public TrayIcon(string iconPath, Action newNote, Action showList, Action quit, Action<bool> sessionEnding)
     {
-        (_newNote, _showList, _quit) = (newNote, showList, quit);
+        (_newNote, _showList, _quit, _sessionEnding) = (newNote, showList, quit, sessionEnding);
         _proc = Proc;
         var wc = new WNDCLASSEX
         {
@@ -132,6 +135,16 @@ internal sealed class TrayIcon : IDisposable
         try
         {
             if (msg == WM_HOTKEY && wParam.ToInt32() == HotkeyId) { _newNote(); return IntPtr.Zero; }
+            // Windows is signing out or shutting down, or an installer is closing Dogear to update it. Its windows
+            // get these messages too and close, but with the tray icon on that alone doesn't end the app (the
+            // installer then fails to close it): quit as from the tray, keeping open notes open for next time.
+            if (msg == WM_QUERYENDSESSION) { _sessionEnding(true); return 1; }
+            if (msg == WM_ENDSESSION)
+            {
+                if (wParam != IntPtr.Zero) _quit();
+                else _sessionEnding(false); // cancelled
+                return IntPtr.Zero;
+            }
             if (msg == WM_TRAY)
             {
                 uint mouse = (uint)lParam.ToInt64() & 0xFFFF;
