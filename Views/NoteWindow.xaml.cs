@@ -45,7 +45,9 @@ public sealed partial class NoteWindow : Window
     private readonly SolidColorBrush _headerFill = new(); // the header bar's own fill, blended between _header and _strip
     private bool _active;
 
-    public NoteWindow(Note note, AppWindow? anchor = null)
+    /// <param name="anchor">A new note opens beside this window.</param>
+    /// <param name="at">A new note opens with its top-left corner near this screen point (the mouse pointer).</param>
+    public NoteWindow(Note note, AppWindow? anchor = null, PointInt32? at = null)
     {
         Note = note;
         InitializeComponent();
@@ -53,7 +55,7 @@ public sealed partial class NoteWindow : Window
 
         SetupResources();
         SetupChrome();
-        PlaceWindow(anchor);
+        PlaceWindow(anchor, at);
         SetupAccelerators();
 
         _saveTimer = DispatcherQueue.CreateTimer();
@@ -155,7 +157,7 @@ public sealed partial class NoteWindow : Window
     private DragRegion _drag = null!;
     private OverlappedPresenter _presenter = null!;
 
-    private void PlaceWindow(AppWindow? anchor)
+    private void PlaceWindow(AppWindow? anchor, PointInt32? at)
     {
         double scale = Win32.ScaleFor(_hwnd);
         int gap = (int)(8 * scale);
@@ -164,7 +166,13 @@ public sealed partial class NoteWindow : Window
         {
             Note.Width = (int)(DefaultWidth * scale);
             Note.Height = (int)(DefaultHeight * scale);
-            if (anchor != null)
+            if (at is { } point)
+            {
+                // Just below-right of the pointer, so the pointer rests on the note's header.
+                Note.X = point.X - gap * 3;
+                Note.Y = point.Y - gap * 2;
+            }
+            else if (anchor != null)
             {
                 // A new note opens right beside the current one.
                 var a = anchor;

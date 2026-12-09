@@ -777,21 +777,11 @@ public sealed partial class NotesListWindow : Window
     }
 
     /// <summary>Writes the selected notes as Markdown files into a folder the user picks, then opens that folder.</summary>
+    /// <remarks>If writing fails it's logged, and the selection stays so the user can try again.</remarks>
     private async void ExportSelected()
     {
         var notes = SelectedIds().Select(NoteStore.Instance.Get).OfType<Note>().ToList();
-        if (notes.Count == 0 || await PickFolderAsync() is not { } folder) return;
-        try
-        {
-            Export.ToFolder(notes, folder);
-            ClearSelection();
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            Log.Error("Export", ex);
-            SelectionText.Text = "Couldn't export";
-        }
+        if (await Export.PickFolderAndExportAsync(notes, _hwnd)) ClearSelection();
     }
 
     private void RestoreSelected()

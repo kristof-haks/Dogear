@@ -2,7 +2,7 @@ param([string]$Exe)
 # Tray and Ctrl+Alt+N. No mouse or keyboard: the shortcut is simulated by posting WM_HOTKEY to the app's own hidden
 # window, and windows are closed through UI Automation.
 $sp = Split-Path $MyInvocation.MyCommand.Path
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public static class TW3 {
@@ -11,6 +11,10 @@ public static class TW3 {
  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder sb, int n);
  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+ [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+ [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+ [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+ [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
  public static IntPtr Find(uint pid, string cls) {
   IntPtr found = IntPtr.Zero;
   EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); var sb = new System.Text.StringBuilder(256); GetClassName(h, sb, 256);
@@ -39,12 +43,20 @@ function Launch([string]$tray) {
 
 # --- tray on (default) ---
 $p = Launch "on"
-$before = (Wins $p).Count
+$beforeWins = Wins $p; $before = $beforeWins.Count; $beforeHandles = $beforeWins | ForEach-Object { $_.Current.NativeWindowHandle }
 $h = HiddenWindow $p
 Check "hidden window exists" ($h -ne [IntPtr]::Zero)
 [TW3]::PostMessage($h, 0x0312, [IntPtr]1, [IntPtr]::Zero) | Out-Null; Start-Sleep 2
-$after = (Wins $p).Count
+$afterWins = Wins $p; $after = $afterWins.Count
 Check "Ctrl+Alt+N (WM_HOTKEY) opens a new note" ($after -eq $before + 1) "($before -> $after windows)"
+# It opens at the mouse pointer: the pointer is on the new note (unless it's off the work area, e.g. on the taskbar).
+$new = $afterWins | Where-Object { $_.Current.NativeWindowHandle -notin $beforeHandles } | Select-Object -First 1
+$pt = New-Object TW3+POINT; [TW3]::GetCursorPos([ref]$pt) | Out-Null
+$r = New-Object TW3+RECT; [TW3]::GetWindowRect([IntPtr]$new.Current.NativeWindowHandle, [ref]$r) | Out-Null
+$wa = [System.Windows.Forms.Screen]::FromPoint((New-Object System.Drawing.Point($pt.X, $pt.Y))).WorkingArea
+$onNote = $pt.X -ge $r.L -and $pt.X -lt $r.R -and $pt.Y -ge $r.T -and $pt.Y -lt $r.B
+Check "new note opens at the pointer" ($onNote -or -not $wa.Contains($pt.X, $pt.Y)) "(pointer $($pt.X),$($pt.Y); note $($r.L),$($r.T)-$($r.R),$($r.B))"
+Check "new note fully on screen" ($r.L -ge $wa.Left -and $r.T -ge $wa.Top -and $r.R -le $wa.Right -and $r.B -le $wa.Bottom) "(work area $($wa.Left),$($wa.Top)-$($wa.Right),$($wa.Bottom))"
 CloseAll $p
 $p.Refresh()
 Check "tray on: app keeps running after every window is closed" (-not $p.HasExited) "(windows left: $((Wins $p).Count))"

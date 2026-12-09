@@ -35,6 +35,6 @@ public sealed class Note
     }
 
     /// <summary>True when the note has no text (empty checklist boxes don't count) and no embedded pictures.</summary>
-    public bool IsEmpty => PlainText.All(c => char.IsWhiteSpace(c) || c is '☐' or '☑')
+    public bool IsEmpty => PlainText.Split((char)13, (char)10).All(l => Services.RichText.WithoutBox(l.Trim()).Trim().Length == 0)
         && !Rtf.Contains("\\pict", StringComparison.Ordinal);
 }

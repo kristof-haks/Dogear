@@ -9,14 +9,17 @@ bool open = args.Length > 2 && args[2] == "yes";
 
 static string Bullets(params string[] items) => string.Concat(items.Select(i =>
     @"\pard{\pntext\f1\'b7\tab}{\*\pn\pnlvlblt\pnf1\pnindent0{\pntxtb\'b7}}" + i + @"\par"));
+// Checklist items: a box (U+2610 empty, U+1F5F9 ticked) in Segoe UI Symbol, then the text, struck through when ticked.
+static string Checklist(params (string text, bool done)[] items) => string.Concat(items.Select(i =>
+    @"\pard\tx720\f2" + (i.done ? (char)92 + "u-10179?" + (char)92 + "u-8711?" : (char)92 + "u9744?") + @"\f0  " + (i.done ? @"\strike " + i.text + @"\strike0" : i.text) + @"\par"));
 // Same shape as the RTF the app itself saves (font size 11.5pt = \fs23, bullets with \pnindent0).
-static string Rtf(string body) => @"{\rtf1\fbidis\ansi\ansicpg1252\deff0\nouicompat\deflang1033{\fonttbl{\f0\fnil Segoe UI;}{\f1\fnil\fcharset2 Symbol;}}" +
+static string Rtf(string body) => @"{\rtf1\fbidis\ansi\ansicpg1252\deff0\nouicompat\deflang1033{\fonttbl{\f0\fnil Segoe UI;}{\f1\fnil\fcharset2 Symbol;}{\f2\fnil Segoe UI Symbol;}}" +
     "\r\n" + @"\viewkind4\uc1 \pard\tx720\f0\fs23 " + body + "\r\n}\r\n";
 
 var notes = new (string id, string color, string rtf, string plain, int daysAgo, bool open, int x, int y, int w, int h)[]
 {
     ("11111111111111111111111111111111", "Lemon",
-        Rtf(@"\b Groceries\b0\par" + Bullets("Oat milk", "Spinach", "Coffee beans", "Lemons", "Sourdough")),
+        Rtf(@"\b Groceries\b0\par" + Checklist(("Oat milk", true), ("Spinach", true), ("Coffee beans", false), ("Lemons", false), ("Sourdough", false))),
         "Groceries Oat milk Spinach Coffee beans Lemons Sourdough", 0, open, 640, 170, 300, 300),
     ("22222222222222222222222222222222", "Mint",
         Rtf(@"\b Project kickoff\b0  - Thursday 10:00\par" + Bullets(@"Agree on the timeline", @"Who owns the \i design review\i0 ?", "Share the notes after")),

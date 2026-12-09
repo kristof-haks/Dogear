@@ -43,7 +43,7 @@ public static class WindowManager
     /// <summary>Creates the tray icon and the Ctrl+Alt+N shortcut, and applies the tray setting.</summary>
     public static void InitTray()
     {
-        _tray = new TrayIcon(App.IconPath, () => NewNote(null), ShowList, Quit);
+        _tray = new TrayIcon(App.IconPath, NewNoteAtPointer, ShowList, Quit);
         ApplyTraySetting();
     }
 
@@ -100,7 +100,7 @@ public static class WindowManager
         }
     }
 
-    public static NoteWindow OpenNote(Note note, AppWindow? anchor = null)
+    public static NoteWindow OpenNote(Note note, AppWindow? anchor = null, Windows.Graphics.PointInt32? at = null)
     {
         if (Open.TryGetValue(note.Id, out var existing))
         {
@@ -108,7 +108,7 @@ public static class WindowManager
             return existing;
         }
 
-        var w = new NoteWindow(note, anchor);
+        var w = new NoteWindow(note, anchor, at);
         Open[note.Id] = w;
         w.Closed += (_, _) => Open.Remove(note.Id);
 
@@ -139,6 +139,18 @@ public static class WindowManager
         var color = NoteStore.Instance.GetSetting("lastColor") ?? Palette.Default;
         var note = NoteStore.Instance.Create(color);
         return OpenNote(note, anchor);
+    }
+
+    /// <summary>
+    /// Ctrl+Alt+N and the tray's "New note": a new note at the mouse pointer (kept on screen), in front and ready to
+    /// type into, whichever app was active.
+    /// </summary>
+    public static void NewNoteAtPointer()
+    {
+        var color = NoteStore.Instance.GetSetting("lastColor") ?? Palette.Default;
+        var w = OpenNote(NoteStore.Instance.Create(color), at: Win32.CursorPosition());
+        // Activate alone can't take the focus from another app; the shortcut's key press allows this.
+        Win32.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(w));
     }
 
     /// <summary>Moves a note to the trash, asking first if "Confirm before deleting" is on. Returns true if moved.</summary>

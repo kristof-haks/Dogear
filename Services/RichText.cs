@@ -72,6 +72,7 @@ public static partial class RichText
             doc.GetRange(mark, mark + 1).Delete(TextRangeUnit.Character, 1);
             doc.GetRange(mark, mark).ParagraphFormat.SetClone(format);
         }
+        StyleBoxes(doc); // notes ticked before the box font was set
         doc.ClearUndoRedoHistory();
         editor.IsReadOnly = ro;
     }
@@ -192,6 +193,7 @@ public static partial class RichText
                 sel.SetText(TextSetOptions.None, text.Replace("\r\n", "\r").Replace('\n', '\r'));
                 sel.Collapse(false);
             }
+            StyleBoxes(editor.Document); // pasted checklist items
             changed();
         }
         catch (Exception ex)

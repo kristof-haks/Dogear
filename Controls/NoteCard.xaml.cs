@@ -721,6 +721,15 @@ public sealed partial class NoteCard : UserControl
         menu.Items.Add(openClose);
         menu.Items.Add(SelectItem());
 
+        var export = new MenuFlyoutItem { Text = "Export", Icon = new FontIcon { Glyph = "" } };
+        export.Click += async (_, _) =>
+        {
+            FlushInline(); // include what was just typed in the list
+            if (NoteStore.Instance.Get(Note.Id) is { } latest)
+                await Export.PickFolderAndExportAsync([latest], WindowManager.ListWindowHandle);
+        };
+        menu.Items.Add(export);
+
         var delete = new MenuFlyoutItem { Text = "Move to trash", Icon = new FontIcon { Glyph = "" } };
         delete.Click += async (_, _) =>
         {

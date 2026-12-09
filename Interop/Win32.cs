@@ -15,6 +15,22 @@ internal static class Win32
     private const int DWMWCP_ROUND = 2;
     private const int DWMWA_COLOR_NONE = unchecked((int)0xFFFFFFFE);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT { public int X, Y; }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT point);
+
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    /// <summary>The mouse pointer's position on screen, in physical pixels.</summary>
+    public static Windows.Graphics.PointInt32 CursorPosition()
+    {
+        GetCursorPos(out var p);
+        return new Windows.Graphics.PointInt32(p.X, p.Y);
+    }
+
     public static double ScaleFor(IntPtr hwnd)
     {
         var dpi = GetDpiForWindow(hwnd);

@@ -8,6 +8,30 @@ namespace Dogear.Services;
 /// <summary>Exports notes as Markdown files: one .md per note, named after its first line.</summary>
 public static class Export
 {
+    /// <summary>
+    /// Asks for a folder (owned by <paramref name="owner"/>), writes the notes there and opens it in Explorer.
+    /// Returns false if the user cancelled or writing failed (logged).
+    /// </summary>
+    public static async Task<bool> PickFolderAndExportAsync(IReadOnlyList<Note> notes, IntPtr owner)
+    {
+        if (notes.Count == 0) return false;
+        var picker = new Windows.Storage.Pickers.FolderPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary };
+        picker.FileTypeFilter.Add("*");
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, owner);
+        if ((await picker.PickSingleFolderAsync())?.Path is not { } folder) return false;
+        try
+        {
+            ToFolder(notes, folder);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = true });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Export", ex);
+            return false;
+        }
+    }
+
     /// <summary>Writes each note to <paramref name="folder"/>; returns the files written.</summary>
     public static List<string> ToFolder(IEnumerable<Note> notes, string folder)
     {
@@ -51,11 +75,12 @@ public static class Export
         if (end > start && all[end - 1] == '\r') end--;
         string prefix = "";
         bool ticked = false;
-        if (end > start && all[start] is RichText.Box or RichText.TickedBox)
+        var paragraph = all[start..end];
+        if (RichText.BoxLength(paragraph) > 0)
         {
-            ticked = all[start] == RichText.TickedBox;
+            ticked = RichText.IsTicked(paragraph);
             prefix = ticked ? "- [x] " : "- [ ] ";
-            start = Math.Min(start + (end > start + 1 && all[start + 1] == ' ' ? 2 : 1), end);
+            start = end - RichText.WithoutBox(paragraph).Length;
         }
         else if (doc.GetRange(start, start).ParagraphFormat.ListType == MarkerType.Bullet)
         {
@@ -98,7 +123,7 @@ public static class Export
     /// <summary>The note's first line, without characters Windows doesn't allow in file names; dated when blank.</summary>
     private static string FileName(Note note)
     {
-        var first = note.PlainText.Split('\r', '\n').Select(l => l.Trim(' ', RichText.Box, RichText.TickedBox))
+        var first = note.PlainText.Split('\r', '\n').Select(l => RichText.WithoutBox(l.Trim()).Trim())
             .FirstOrDefault(l => l.Length > 0) ?? "";
         var invalid = Path.GetInvalidFileNameChars();
         var name = new string(first.Where(c => !invalid.Contains(c)).ToArray()).Trim(' ', '.');
