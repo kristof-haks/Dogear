@@ -1,4 +1,6 @@
 param([string]$Exe)
+# Errors the app logged, apart from Ctrl+Alt+N being taken (it is whenever your own Dogear is running).
+function LoggedErrors($f) { if (Test-Path $f) { @(Get-Content $f | Where-Object { $_ -and $_ -notmatch 'shortcut is already in use' }) } else { @() } }
 # Trash, multi-select and folder sync. No mouse or keyboard: UI Automation Invoke on the test app only.
 # Needs a test build whose cards always show their … button (hover can't be done without the mouse).
 $sp = Split-Path $MyInvocation.MyCommand.Path
@@ -107,5 +109,5 @@ Check "purged files written for Bravo and Delta" ((FileOf "bbbbbbbbbbbbbbbbbbbbb
 Check "app still running" (-not $p.HasExited) ""
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 $err = Join-Path $data 'error.log'
-Check "no error.log written" (-not (Test-Path $err)) $(if (Test-Path $err) { Get-Content $err -Raw })
+Check "no errors logged" ((LoggedErrors $err).Count -eq 0) ((LoggedErrors $err) -join ' ')
 "failures: $fails"

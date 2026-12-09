@@ -1,4 +1,6 @@
 param([string]$Exe)
+# Errors the app logged, apart from Ctrl+Alt+N being taken (it is whenever your own Dogear is running).
+function LoggedErrors($f) { if (Test-Path $f) { @(Get-Content $f | Where-Object { $_ -and $_ -notmatch 'shortcut is already in use' }) } else { @() } }
 # The bullet button cycles plain -> bullets -> checklist -> plain. No mouse or keyboard: UI Automation only, on the
 # test app's own windows. The editor's text is read back through UIA's TextPattern.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -39,7 +41,7 @@ try {
     Press $button
     Check ((EditorText $list) -eq "") "3rd press: back to a plain line"
     Check (-not $p.HasExited) "app still running"
-    Check (-not (Test-Path (Join-Path $data "error.log"))) "no error.log written"
+    Check ((LoggedErrors (Join-Path $data "error.log")).Count -eq 0) "no errors logged"
 }
 finally {
     if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }

@@ -466,6 +466,8 @@ public sealed partial class NoteWindow : Window
             // "unchanged" baseline and never be saved, so the note looked empty and was thrown away.
             if (!_dirty) _loadedRtf = RichText.Read(Editor).Rtf;
             _settling = false;
+            // A window activated before its editor had loaded (Ctrl+Alt+N from another app) couldn't focus it then.
+            if (_active && Editor.FocusState == FocusState.Unfocused) Editor.Focus(FocusState.Programmatic);
         });
 
     private void Editor_TextChanged(object sender, RoutedEventArgs e)

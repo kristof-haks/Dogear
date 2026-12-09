@@ -1,4 +1,6 @@
 param([string]$Exe)
+# Errors the app logged, apart from Ctrl+Alt+N being taken (it is whenever your own Dogear is running).
+function LoggedErrors($f) { if (Test-Path $f) { @(Get-Content $f | Where-Object { $_ -and $_ -notmatch 'shortcut is already in use' }) } else { @() } }
 # No mouse or keyboard: UI Automation SetFocus/Invoke on the test app only.
 $sp = Split-Path $MyInvocation.MyCommand.Path
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -61,7 +63,7 @@ Start-Sleep 3
 $list = WaitFor { WindowWith "Minimize" }
 if (-not $list) { "(list not open at start; skipping persistence check)" } else { "list open" }
 Stop-Process -Id $p.Id -Force
-"error.log=$(Test-Path (Join-Path $data 'error.log'))"
+"errors logged: $((LoggedErrors (Join-Path $data 'error.log')).Count)"
 "failures: $fails"
 
 

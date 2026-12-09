@@ -1,4 +1,6 @@
 param([string]$Exe)
+# Errors the app logged, apart from Ctrl+Alt+N being taken (it is whenever your own Dogear is running).
+function LoggedErrors($f) { if (Test-Path $f) { @(Get-Content $f | Where-Object { $_ -and $_ -notmatch 'shortcut is already in use' }) } else { @() } }
 # No mouse or keyboard input: only UI Automation Invoke, SetWindowPos and ShowWindow on the test app's own windows.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -110,7 +112,7 @@ try {
     $wk = [W]::Work((HwndOf $list)); Check (($wk.R - $wk.L) -eq $fullW) "undocked: work area back to full"
     Check (-not $p.HasExited) "app still running"
     $log = Join-Path $data "error.log"
-    Check (-not (Test-Path $log)) "no error.log written"
+    Check ((LoggedErrors $log).Count -eq 0) "no errors logged"
     if (Test-Path $log) { Get-Content $log | Select-Object -First 20 }
 } finally {
     if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }

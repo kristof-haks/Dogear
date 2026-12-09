@@ -260,7 +260,9 @@ public sealed partial class NotesListWindow : Window
     private bool _animateCards;
     private readonly Dictionary<NoteCard, double> _cardTops = new();
     private readonly Dictionary<NoteCard, double> _cardHeights = new();
-    private double _panelWidth;
+    // Per panel: the Trash panel keeps its old width while its page is hidden, and a shared value made the two panels
+    // see a "resize" on every layout pass after the window changed size, switching the animations off.
+    private readonly Dictionary<StackPanel, double> _panelWidths = new();
 
     /// <summary>
     /// After each layout pass, any card whose place in the list changed is animated there from where it was drawn
@@ -270,8 +272,8 @@ public sealed partial class NotesListWindow : Window
     private void AnimateMovedCards(StackPanel panel)
     {
         if (panel.Visibility != Visibility.Visible || !panel.IsLoaded) return;
-        bool resized = Math.Abs(panel.ActualWidth - _panelWidth) > 0.5;
-        _panelWidth = panel.ActualWidth;
+        bool resized = Math.Abs(panel.ActualWidth - _panelWidths.GetValueOrDefault(panel)) > 0.5;
+        _panelWidths[panel] = panel.ActualWidth;
         foreach (var card in panel.Children.OfType<NoteCard>())
         {
             if (card.Visibility != Visibility.Visible) { _cardTops.Remove(card); _cardHeights.Remove(card); continue; }

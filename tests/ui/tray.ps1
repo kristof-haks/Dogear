@@ -1,4 +1,6 @@
 param([string]$Exe)
+# Errors the app logged, apart from Ctrl+Alt+N being taken (it is whenever your own Dogear is running).
+function LoggedErrors($f) { if (Test-Path $f) { @(Get-Content $f | Where-Object { $_ -and $_ -notmatch 'shortcut is already in use' }) } else { @() } }
 # Tray and Ctrl+Alt+N. No mouse or keyboard: the shortcut is simulated by posting WM_HOTKEY to the app's own hidden
 # window, and windows are closed through UI Automation.
 $sp = Split-Path $MyInvocation.MyCommand.Path
@@ -14,6 +16,7 @@ public static class TW3 {
  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
  [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p);
+ [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
  public static IntPtr Find(uint pid, string cls) {
   IntPtr found = IntPtr.Zero;
@@ -57,6 +60,11 @@ $wa = [System.Windows.Forms.Screen]::FromPoint((New-Object System.Drawing.Point(
 $onNote = $pt.X -ge $r.L -and $pt.X -lt $r.R -and $pt.Y -ge $r.T -and $pt.Y -lt $r.B
 Check "new note opens at the pointer" ($onNote -or -not $wa.Contains($pt.X, $pt.Y)) "(pointer $($pt.X),$($pt.Y); note $($r.L),$($r.T)-$($r.R),$($r.B))"
 Check "new note fully on screen" ($r.L -ge $wa.Left -and $r.T -ge $wa.Top -and $r.R -le $wa.Right -and $r.B -le $wa.Bottom) "(work area $($wa.Left),$($wa.Top)-$($wa.Right),$($wa.Bottom))"
+# In front and ready to type into.
+$fg = [TW3]::GetForegroundWindow()
+$ed = $new.FindAll($TS::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, "RichEditBox"))) | Select-Object -First 1
+Check "new note is in front" ($fg -eq [IntPtr]$new.Current.NativeWindowHandle)
+Check "new note's editor has the keyboard focus" ($ed -and $ed.Current.HasKeyboardFocus)
 CloseAll $p
 $p.Refresh()
 Check "tray on: app keeps running after every window is closed" (-not $p.HasExited) "(windows left: $((Wins $p).Count))"
@@ -71,6 +79,6 @@ Start-Sleep 2; $p.Refresh()
 Check "tray off: app quits after the last window closes" $p.HasExited
 if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
 
-"error.log=$(Test-Path (Join-Path $env:TEMP 'DogearTrayTest\error.log'))"
+"errors logged: $((LoggedErrors (Join-Path $env:TEMP 'DogearTrayTest\error.log')).Count)"
 Remove-Item -Recurse -Force (Join-Path $env:TEMP "DogearTrayTest") -ErrorAction SilentlyContinue
 "failures: $fails"
