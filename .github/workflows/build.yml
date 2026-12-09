@@ -1,0 +1,31 @@
+# Builds the app (warnings count as errors) and runs the UI tests on every push and pull request to main.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # .NET 8 builds the app; .NET 10 runs the tests' helper scripts (dotnet run --file).
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Build
+        run: dotnet build -c Release -warnaserror
+
+      - name: UI tests
+        shell: pwsh
+        run: ./tests/run.ps1

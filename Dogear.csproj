@@ -34,8 +34,9 @@
     <Content Include="Assets\Dogear.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Dogear.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\DogearNote.png" CopyToOutputDirectory="PreserveNewest" />
-    <!-- tools\ holds standalone file-based scripts (dotnet run), not app code. -->
+    <!-- tools\ and tests\ hold standalone file-based scripts (dotnet run), not app code. -->
     <Compile Remove="tools\**" />
+    <Compile Remove="tests\**" />
   </ItemGroup>
 
   <ItemGroup>
