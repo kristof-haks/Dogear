@@ -52,7 +52,12 @@ public sealed partial class NotesListWindow : Window
         _drag.Set(MainDragArea);
         Win32.ApplyNoteFrame(_hwnd);
         _minSize = new MinSizeHook(_hwnd, MinWidth, 320);
-        _appBar = new AppBar(_hwnd, r => AppWindow.MoveAndResize(r));
+        // Never move the window while it's minimized: that brings it back on screen.
+        _appBar = new AppBar(_hwnd, r => { if (_presenter.State != OverlappedPresenterState.Minimized) AppWindow.MoveAndResize(r); });
+        _undockTimer = DispatcherQueue.CreateTimer();
+        _undockTimer.Interval = TimeSpan.FromMilliseconds(600);
+        _undockTimer.IsRepeating = false;
+        _undockTimer.Tick += (_, _) => { if (_redockEdge != null && _presenter.State == OverlappedPresenterState.Minimized) _appBar.Undock(); };
         AppWindow.SetIcon(App.IconPath);
 
         SetupResources();
@@ -64,6 +69,19 @@ public sealed partial class NotesListWindow : Window
         _boundsTimer.Tick += (_, _) => SaveBounds();
         AppWindow.Changed += (_, a) =>
         {
+            // Back from being minimized off the dock: take the strip again. (Not on activation: a minimized window
+            // can still be the active one, and docking it then pulled it back on screen, half restored.)
+            if (_redockEdge is uint edge && _presenter.State != OverlappedPresenterState.Minimized)
+            {
+                _redockEdge = null;
+                _appBar.Dock(edge, DockMonitor(), _dockWidth);
+                return;
+            }
+            if (_redockEdge == null && _appBar.IsDocked && _presenter.State == OverlappedPresenterState.Minimized)
+            {
+                OnMinimizedWhileDocked();
+                return;
+            }
             if (!(a.DidPositionChange || a.DidSizeChange)) return;
             _boundsTimer.Stop();
             _boundsTimer.Start();
@@ -116,7 +134,6 @@ public sealed partial class NotesListWindow : Window
         ThemeService.ThemeChanged += ApplyTheme;
         Updater.Changed += ShowUpdate;
         ShowUpdate();
-        Activated += OnActivated;
         Closed += (_, _) =>
         {
             _drag.Detach(); // layout can still run during close; the drag area must stop updating first
@@ -155,6 +172,8 @@ public sealed partial class NotesListWindow : Window
 
     private void SaveBounds()
     {
+        // Minimized (its position is then off screen), or minimized off the dock: keep the floating bounds as they were.
+        if (_presenter.State == OverlappedPresenterState.Minimized || _redockEdge != null) return;
         if (_appBar.IsDocked)
         {
             // Docked: the pane may only change width; dragging it re-snaps to the edge.
@@ -589,23 +608,18 @@ public sealed partial class NotesListWindow : Window
     private int VisibleWidth() => (int)(AppWindow.ClientSize.Width);
 
     private uint? _redockEdge; // set while minimized from the dock: the reserved strip is released until restored
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _undockTimer;
 
-    private void MinimizeButton_Click(object sender, RoutedEventArgs e)
+    // Docked and minimized (by the Minimize button, the taskbar button or Win+Down; AppWindow.Changed sees them all).
+    private void OnMinimizedWhileDocked()
     {
-        if (_appBar.IsDocked)
-        {
-            _redockEdge = _appBar.Edge;
-            _appBar.Undock(); // don't leave an empty strip on screen (the dock setting stays saved)
-        }
-        _presenter.Minimize();
+        _redockEdge = _appBar.Edge;
+        // Release the strip once the minimize has finished: while Windows is still animating it, giving the strip back
+        // makes Windows put the window straight back on screen.
+        _undockTimer.Start();
     }
 
-    private void OnActivated(object sender, WindowActivatedEventArgs e)
-    {
-        if (e.WindowActivationState == WindowActivationState.Deactivated || _redockEdge is not uint edge) return;
-        _redockEdge = null;
-        _appBar.Dock(edge, DockMonitor(), _dockWidth);
-    }
+    private void MinimizeButton_Click(object sender, RoutedEventArgs e) => _presenter.Minimize();
 
     /// <summary>Brings the window back if it was minimized (Activate alone doesn't restore it).</summary>
     public void RestoreIfMinimized()

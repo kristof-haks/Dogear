@@ -99,17 +99,27 @@ try {
 
     # ---- docked: minimize frees the strip, restore takes it back ----
     $full = [W]::Work((HwndOf $list)); $fullW = $full.R - $full.L
+    $floating = New-Object W+RECT; [W]::GetWindowRect((HwndOf $list), [ref]$floating) | Out-Null
     Invoke (Named $list "Dock to the side of the screen"); Start-Sleep -Milliseconds 800
     $item = WaitFor { AnyNamed "Dock to right side" }
     Invoke $item; Start-Sleep 1
     $wk = [W]::Work((HwndOf $list)); Check (($wk.R - $wk.L) -lt $fullW) "docked: screen work area shrinks ($fullW -> $($wk.R - $wk.L) px)"
     Invoke (Named $list "Minimize"); Start-Sleep 1
     $wk = [W]::Work((HwndOf $list)); Check ([W]::IsIconic((HwndOf $list)) -and ($wk.R - $wk.L) -eq $fullW) "docked + minimized: strip given back ($($wk.R - $wk.L) px)"
+    Start-Sleep 3
+    Check ([W]::IsIconic((HwndOf $list))) "docked + minimized: stays minimized"
     [W]::ShowWindow((HwndOf $list), 9) | Out-Null; Start-Sleep 1   # SW_RESTORE, like clicking it on the taskbar
     $wk = [W]::Work((HwndOf $list)); Check ((-not [W]::IsIconic((HwndOf $list))) -and ($wk.R - $wk.L) -lt $fullW) "restored: docked again ($($wk.R - $wk.L) px)"
+    # Minimized another way (the taskbar button, Win+Down): the same.
+    [W]::ShowWindow((HwndOf $list), 6) | Out-Null; Start-Sleep 2   # SW_MINIMIZE, like clicking it on the taskbar
+    $wk = [W]::Work((HwndOf $list)); Check ([W]::IsIconic((HwndOf $list)) -and ($wk.R - $wk.L) -eq $fullW) "minimized from the taskbar: strip given back ($($wk.R - $wk.L) px)"
+    [W]::ShowWindow((HwndOf $list), 9) | Out-Null; Start-Sleep 1
+    $wk = [W]::Work((HwndOf $list)); Check ((-not [W]::IsIconic((HwndOf $list))) -and ($wk.R - $wk.L) -lt $fullW) "restored from the taskbar: docked again ($($wk.R - $wk.L) px)"
     Invoke (Named $list "Dock to the side of the screen"); Start-Sleep -Milliseconds 800
     Invoke (WaitFor { AnyNamed "Undock" }); Start-Sleep 1
     $wk = [W]::Work((HwndOf $list)); Check (($wk.R - $wk.L) -eq $fullW) "undocked: work area back to full"
+    $back = New-Object W+RECT; [W]::GetWindowRect((HwndOf $list), [ref]$back) | Out-Null
+    Check ($back.L -eq $floating.L -and $back.T -eq $floating.T -and $back.R -eq $floating.R -and $back.B -eq $floating.B) "undocked: back where it was before docking ($($floating.L),$($floating.T) -> $($back.L),$($back.T))"
     Check (-not $p.HasExited) "app still running"
     $log = Join-Path $data "error.log"
     Check ((LoggedErrors $log).Count -eq 0) "no errors logged"

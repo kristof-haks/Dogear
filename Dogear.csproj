@@ -6,7 +6,7 @@
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>Dogear</RootNamespace>
     <!-- Release version: shown in the exe's properties and used for the installer (see installer\build.ps1). -->
-    <Version>1.2.0</Version>
+    <Version>1.2.1</Version>
     <Product>Dogear</Product>
     <AssemblyTitle>Dogear</AssemblyTitle>
     <Company>Christopher Hakker</Company>
