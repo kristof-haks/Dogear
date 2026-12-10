@@ -179,7 +179,9 @@ public sealed partial class NotesListWindow : Window
             // Docked: the pane may only change width; dragging it re-snaps to the edge.
             int width = VisibleWidth();
             if (Math.Abs(width - _dockWidth) > 2) { _dockWidth = width; NoteStore.Instance.SetSetting("dockWidth", width.ToString()); }
-            _appBar.Dock(_appBar.Edge, DockMonitor(), _dockWidth);
+            var monitor = DockMonitor(); // dragged to another monitor: docks there now
+            _appBar.Dock(_appBar.Edge, monitor, _dockWidth);
+            SaveDockMonitor(monitor);
             return;
         }
         var p = AppWindow.Position; var s = AppWindow.Size;
@@ -568,15 +570,17 @@ public sealed partial class NotesListWindow : Window
         menu.ShowAt(DockButton);
     }
 
-    /// <summary>Docks to an edge of the monitor the pane is on, reserving that strip of the screen.</summary>
-    public void Dock(uint edge)
+    /// <summary>Docks to an edge of a monitor (by default the one the pane is on), reserving that strip of the screen.</summary>
+    public void Dock(uint edge, RectInt32? monitor = null)
     {
         if (!_appBar.IsDocked) SaveBounds(); // remember the floating position to return to
         _dockWidth = int.TryParse(NoteStore.Instance.GetSetting("dockWidth"), out var w) && w > 0 ? w : VisibleWidth();
         _dockWidth = Math.Max(_dockWidth, (int)(MinWidth * Win32.ScaleFor(_hwnd)));
         _presenter.IsAlwaysOnTop = true;
         Win32.SetSquareCorners(_hwnd, true);
-        _appBar.Dock(edge, DockMonitor(), _dockWidth);
+        var on = monitor ?? DockMonitor();
+        _appBar.Dock(edge, on, _dockWidth);
+        SaveDockMonitor(on);
         NoteStore.Instance.SetSetting("listDock", edge == AppBar.EdgeLeft ? "left" : "right");
         DockIcon.Glyph = edge == AppBar.EdgeLeft ? "" : "";
     }
@@ -591,14 +595,27 @@ public sealed partial class NotesListWindow : Window
         Place(); // back to the remembered floating bounds
     }
 
-    /// <summary>Re-applies the dock side saved last session, if any.</summary>
+    /// <summary>Re-applies the dock saved last session, if any: the same side of the same monitor.</summary>
     public void RestoreDock()
     {
         switch (NoteStore.Instance.GetSetting("listDock"))
         {
-            case "left": Dock(AppBar.EdgeLeft); break;
-            case "right": Dock(AppBar.EdgeRight); break;
+            case "left": Dock(AppBar.EdgeLeft, SavedDockMonitor()); break;
+            case "right": Dock(AppBar.EdgeRight, SavedDockMonitor()); break;
         }
+    }
+
+    // The monitor the pane is docked on (its bounds), so it docks there again next time; not where the floating
+    // window was. If that monitor is gone, the nearest one.
+    private static void SaveDockMonitor(RectInt32 m) =>
+        NoteStore.Instance.SetSetting("dockMonitor", $"{m.X},{m.Y},{m.Width},{m.Height}");
+
+    private static RectInt32? SavedDockMonitor()
+    {
+        var v = NoteStore.Instance.GetSetting("dockMonitor")?.Split(',');
+        if (v is not { Length: 4 } || !v.All(p => int.TryParse(p, out _))) return null;
+        var r = new RectInt32(int.Parse(v[0]), int.Parse(v[1]), int.Parse(v[2]), int.Parse(v[3]));
+        return DisplayArea.GetFromRect(r, DisplayAreaFallback.Nearest).OuterBounds;
     }
 
     private RectInt32 DockMonitor() =>
