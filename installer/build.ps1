@@ -15,8 +15,14 @@ $dist = Join-Path $root 'dist'
 $publish = Join-Path $dist 'publish'
 Remove-Item -Recurse -Force $dist -ErrorAction SilentlyContinue
 
-dotnet publish $proj -c Release -p:Platform=x64 -r win-x64 --self-contained -p:Version=$Version -o $publish
+# Build from a copy of the source, so the build doesn't overwrite bin\ and obj\ in the repo (a copy of Dogear run
+# from bin\ would otherwise turn into this build, with this version number).
+$src = Join-Path $dist 'src'
+robocopy $root $src /MIR /XD bin obj dist .git .github tests /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "Copying the source failed" }
+dotnet publish (Join-Path $src 'Dogear.csproj') -c Release -p:Platform=x64 -r win-x64 --self-contained -p:Version=$Version -o $publish
 if ($LASTEXITCODE) { throw "dotnet publish failed" }
+Remove-Item -Recurse -Force $src
 
 $iscc = @(
     (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source,
