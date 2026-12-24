@@ -62,7 +62,7 @@ jobs:
           - autoupdate
           - windows sort checklist dockmonitor
           - tray update links
-          - trash
+          - trash syncdates
     steps:
       - uses: actions/checkout@v7
 

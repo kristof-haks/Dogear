@@ -10,7 +10,8 @@ namespace Dogear.Services;
 /// Keeps notes the same across PCs through a OneDrive folder: each note is a small JSON file there (text, colour,
 /// dates, trash state; not where it sits on this PC's desktop). Whenever a note changes here its file is rewritten;
 /// whenever a file changes (OneDrive brought an edit from another PC) the note here is updated. The copy changed
-/// last wins. A note deleted for good leaves a small "purged" file behind for a while, so other PCs delete it too.
+/// last wins. A note deleted for good leaves a small "purged" file behind for a while, so other PCs delete it too (it
+/// waits in their trash first, so a wrong or tampered file can't destroy notes).
 /// </summary>
 public static partial class Sync
 {
@@ -219,6 +220,7 @@ public static partial class Sync
         {
             var (files, error) = await Task.Run(() => ReadChanged(folder));
             if (folder != _folder) return; // turned off or moved meanwhile
+            NoteStore.Instance.RepairFutureStamps(); // before comparing them with the files' stamps
             foreach (var f in files) Apply(f);
             if (exportMissing)
                 foreach (var n in NoteStore.Instance.GetEverything().Where(n => !FileStamps.ContainsKey(n.Id))) MarkDirty(n.Id);
@@ -246,6 +248,11 @@ public static partial class Sync
                     var file = JsonSerializer.Deserialize<SyncFile>(File.ReadAllText(path), Json);
                     SeenWrites[path] = written;
                     if (file == null || file.Id + ".json" != Path.GetFileName(path)) continue;
+                    // A date in the future (a wrong clock, or a tampered file) would win over every later edit: count
+                    // it as the time the file was written instead.
+                    var now = DateTime.UtcNow;
+                    if (file.Stamp > now) file.Stamp = written < now ? written : now;
+                    if (file.DeletedAt > now) file.DeletedAt = now;
                     if (file.Purged && DateTime.UtcNow - file.Stamp > PurgedKept)
                     {
                         File.Delete(path); // every PC has had a month to catch up
@@ -278,16 +285,18 @@ public static partial class Sync
         _applying = true;
         try
         {
-            if (file.Purged)
+            if (file.Purged || file.DeletedAt != null) WindowManager.CloseDeleted(file.Id);
+            if (file.Purged && local!.IsEmpty)
             {
-                WindowManager.CloseDeleted(file.Id);
                 NoteStore.Instance.Delete(file.Id);
+                return;
             }
-            else
-            {
-                if (file.DeletedAt != null) WindowManager.CloseDeleted(file.Id);
-                NoteStore.Instance.ApplySynced(file.ToNote(), Origin);
-            }
+            var note = file.Purged ? local! : file.ToNote();
+            note.Stamp = file.Stamp;
+            // A note deleted on another PC gets its full time in the trash here, whatever date the file gives.
+            if (local != null && (file.Purged || file.DeletedAt != null))
+                note.DeletedAt = local.DeletedAt == null ? DateTime.UtcNow : note.DeletedAt > local.DeletedAt ? note.DeletedAt : local.DeletedAt;
+            NoteStore.Instance.ApplySynced(note, Origin);
         }
         catch (Exception ex)
         {

@@ -12,7 +12,7 @@ $repo = Split-Path $PSScriptRoot
 $ui = Join-Path $PSScriptRoot 'ui'
 $work = Join-Path $env:TEMP 'DogearTests'
 
-$tests = [ordered]@{ windows = 'normal'; sort = 'normal'; checklist = 'normal'; tray = 'normal'; trash = 'buttons'; update = 'normal'; autoupdate = 'normal'; links = 'normal'; dockmonitor = 'normal' }
+$tests = [ordered]@{ windows = 'normal'; sort = 'normal'; checklist = 'normal'; tray = 'normal'; trash = 'buttons'; update = 'normal'; autoupdate = 'normal'; links = 'normal'; syncdates = 'normal'; dockmonitor = 'normal' }
 $unknown = $Only | Where-Object { $_ -notin $tests.Keys }
 if ($unknown) { throw "No such test: $($unknown -join ', ')" }
 $run = @($tests.Keys | Where-Object { -not $Only -or $_ -in $Only })

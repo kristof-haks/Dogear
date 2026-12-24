@@ -51,6 +51,7 @@ When a newer version is out, Dogear offers it in the notes list, in Settings and
 **Sync between PCs (optional)**
 - Turn on Sync to keep notes the same on every PC that uses the same OneDrive folder, or any folder another sync service keeps up to date.
 - The newest edit wins, and each PC keeps its own window positions.
+- A note deleted for good on one PC stays in the Trash on the others until its 7 days are up.
 
 ## Usage
 
