@@ -5,7 +5,7 @@
 #
 # Each test starts its own copy of the app with a separate data folder (DOGEAR_DATA), so your notes are never touched.
 # The tests use UI Automation only (no mouse or keyboard input), but the app's windows do appear on screen while they
-# run. The helper scripts need the .NET 10 SDK (for `dotnet run --file`).
+# run. Needs the .NET 10 SDK.
 param([Parameter(ValueFromRemainingArguments)][string[]]$Only)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot

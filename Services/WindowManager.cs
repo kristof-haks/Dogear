@@ -169,7 +169,7 @@ public static class WindowManager
     }
 
     /// <summary>Moves a note to the trash, asking first if "Confirm before deleting" is on. Returns true if moved.</summary>
-    public static Task<bool> DeleteNoteAsync(string noteId, XamlRoot dialogRoot) => DeleteNotesAsync([noteId], dialogRoot);
+    public static Task<bool> DeleteNoteAsync(string noteId, XamlRoot dialogRoot) => DeleteNotesAsync(new[] { noteId }, dialogRoot);
 
     /// <summary>Moves notes to the trash, asking first if "Confirm before deleting" is on. Returns true if moved.</summary>
     public static async Task<bool> DeleteNotesAsync(IReadOnlyList<string> noteIds, XamlRoot dialogRoot)

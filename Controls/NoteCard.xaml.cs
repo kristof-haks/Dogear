@@ -678,7 +678,7 @@ public sealed partial class NoteCard : UserControl
         menu.Items.Add(restore);
         menu.Items.Add(SelectItem());
         var delete = new MenuFlyoutItem { Text = "Delete forever", Icon = new FontIcon { Glyph = "" } };
-        delete.Click += async (_, _) => await WindowManager.DeleteForeverAsync([Note.Id], XamlRoot);
+        delete.Click += async (_, _) => await WindowManager.DeleteForeverAsync(new[] { Note.Id }, XamlRoot);
         menu.Items.Add(delete);
         return menu;
     }
@@ -726,7 +726,7 @@ public sealed partial class NoteCard : UserControl
         {
             FlushInline(); // include what was just typed in the list
             if (NoteStore.Instance.Get(Note.Id) is { } latest)
-                await Export.PickFolderAndExportAsync([latest], WindowManager.ListWindowHandle);
+                await Export.PickFolderAndExportAsync(new[] { latest }, WindowManager.ListWindowHandle);
         };
         menu.Items.Add(export);
 
