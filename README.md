@@ -11,7 +11,11 @@ Fast, lightweight sticky notes for Windows. Notes stay right where you put them 
   <img alt="The notes list next to two sticky notes on the desktop" src="docs/screenshot-light.png" width="800">
 </picture>
 
-## Download
+## Requirements
+
+64-bit Windows 10 (version 2004 or later) or Windows 11. Everything else is included.
+
+## Installation
 
 Get the installer from the [latest release](https://github.com/kristof-haks/Dogear/releases/latest):
 
@@ -19,8 +23,6 @@ Get the installer from the [latest release](https://github.com/kristof-haks/Doge
 | --- | --- |
 | `Dogear-Setup-<version>.exe` | Install for your account. No admin rights are needed, and it adds Dogear to the Start menu. |
 | `Dogear-<version>-portable.zip` | Run without installing: unzip it anywhere and open `Dogear.exe`. |
-
-Requires 64-bit Windows 10 (version 2004 or later) or Windows 11. Everything else is included.
 
 To update, run the newer installer; your notes are kept. To uninstall, go to **Settings → Apps → Installed apps → Dogear**. Uninstalling leaves your notes in `%LOCALAPPDATA%\Dogear`; delete that folder to remove them as well.
 
@@ -50,6 +52,10 @@ To update, run the newer installer; your notes are kept. To uninstall, go to **S
 - Turn on Sync to keep notes the same on every PC that uses the same OneDrive folder, or any folder another sync service keeps up to date.
 - The newest edit wins, and each PC keeps its own window positions.
 
+## Usage
+
+Open Dogear from the Start menu, or run `Dogear.exe` from the portable zip. Press Ctrl+Alt+N for a new note.
+
 ### Keyboard shortcuts
 
 | Shortcut | Action |
@@ -69,7 +75,9 @@ To update, run the newer installer; your notes are kept. To uninstall, go to **S
 
 Notes are stored only on your PC, in `%LOCALAPPDATA%\Dogear\notes.db`. The app has no accounts, telemetry or network access of its own. If you turn on Sync, each note is also written as a small `.json` file to the folder you choose, and your sync service (such as OneDrive) handles the rest.
 
-## Building from source
+## Development
+
+### Building from source
 
 Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (`winget install Microsoft.DotNet.SDK.8`). Visual Studio isn't needed.
 
@@ -89,7 +97,7 @@ To test without touching your real notes, set the `DOGEAR_DATA` environment vari
 
 ### Releasing
 
-Set `<Version>` in `Dogear.csproj`, commit, then push a matching tag (for example `git tag v1.1.0` and `git push origin v1.1.0`). The [Release workflow](.github/workflows/release.yml) builds the installer and portable zip and publishes them as a GitHub release. To build them locally, install [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`) and run `installer\build.ps1`; the files are written to `dist\`.
+Set `<Version>` in `Dogear.csproj`, move the `Unreleased` entries in `CHANGELOG.md` under that version, and merge both to `main` through a pull request. Then push a matching tag from the updated `main` (for example `git tag v1.1.0` and `git push origin v1.1.0`). The [Release workflow](.github/workflows/release.yml) builds the installer and portable zip and publishes them as a GitHub release. To build them locally, install [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`) and run `installer\build.ps1`; the files are written to `dist\`.
 
 ## License
 
