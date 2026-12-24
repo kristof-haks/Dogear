@@ -1,4 +1,6 @@
 # Builds the app (warnings count as errors) and runs the UI tests on every push and pull request to main.
+# The tests are split over several runners at once, because they share one desktop and can't run side by side on it.
+# When only documentation changed, the build and tests are skipped (GitHub shows skipped jobs as passed).
 name: Build
 
 on:
@@ -10,9 +12,57 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the run for the previous one.
+concurrency:
+  group: build-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.check.outputs.code }}
+    steps:
+      # Two commits: this one (the squashed or merged change) and main before it.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - name: Check whether anything but documentation changed
+        id: check
+        run: |
+          files=$(git diff --name-only HEAD^ HEAD)
+          echo "$files"
+          if grep -qvE '\.md$|^docs/|^LICENSE$|^\.github/(ISSUE_TEMPLATE/|dependabot\.yml$)' <<< "$files"; then code=true; else code=false; fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build
+        run: dotnet build -c Release -warnaserror
+
+  ui-tests:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every test in tests/run.ps1 must be in one of these groups. They take about the same time each.
+        tests:
+          - autoupdate
+          - windows sort checklist dockmonitor
+          - tray update
+          - trash
     steps:
       - uses: actions/checkout@v7
 
@@ -23,9 +73,6 @@ jobs:
             8.0.x
             10.0.x
 
-      - name: Build
-        run: dotnet build -c Release -warnaserror
-
       - name: UI tests
         shell: pwsh
-        run: ./tests/run.ps1
+        run: ./tests/run.ps1 ${{ matrix.tests }}

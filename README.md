@@ -97,7 +97,7 @@ To test without touching your real notes, set the `DOGEAR_DATA` environment vari
 
 ### Running the tests
 
-`.\tests\run.ps1` builds the app into a temp folder and runs the UI tests against it (`.\tests\run.ps1 tray sort` runs just those). Each test uses its own data folder, so your notes are never touched, and drives the app through UI Automation, so its windows appear on screen while it runs. The test helpers need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). GitHub runs the same build and tests on every push.
+`.\tests\run.ps1` builds the app into a temp folder and runs the UI tests against it (`.\tests\run.ps1 tray sort` runs just those). Each test uses its own data folder, so your notes are never touched, and drives the app through UI Automation, so its windows appear on screen while it runs. The test helpers need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). GitHub runs the same build and tests on every pull request, except when only documentation changed.
 
 ### Releasing
 
