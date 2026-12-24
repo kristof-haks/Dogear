@@ -61,7 +61,7 @@ jobs:
         tests:
           - autoupdate
           - windows sort checklist dockmonitor
-          - tray update
+          - tray update links
           - trash
     steps:
       - uses: actions/checkout@v7

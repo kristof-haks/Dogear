@@ -23,15 +23,27 @@ public static partial class UiHelpers
     [GeneratedRegex(@"\{\\colortbl[^{}]*\}\r?\n?")]
     private static partial Regex ColorTableRegex();
 
+    /// <summary>
+    /// Turns links into plain text. A link can show one address and open another, so only what it shows is kept.
+    /// \fldinst holds the hidden address: renamed to a group RTF readers don't know, marked \* so they skip it.
+    /// </summary>
+    public static string RemoveLinks(string rtf) =>
+        LinkRegex().Replace(rtf, m => m.Value == @"\\" ? m.Value : @"\*\dogearnolink");
+
+    // An escaped backslash is matched too (and kept), so text that reads "\fldinst" isn't taken for the real thing.
+    [GeneratedRegex(@"\\\\|(?:\\\*\s*)?\\fldinst(?![a-z])")]
+    private static partial Regex LinkRegex();
+
     /// <summary>RTF font size used by notes (half-points): 15px ≈ 11.5pt.</summary>
     public const string NoteFontSizeRtf = @"\fs23";
 
     /// <summary>
     /// Pasted RTF (Word, Outlook, other notes) keeps bold/italic/underline/strikethrough, bullets and pictures, but
-    /// loses its fonts, sizes, colours, highlights and paragraph spacing so it matches the note.
+    /// loses its links, fonts, sizes, colours, highlights and paragraph spacing so it matches the note.
     /// </summary>
     public static string CleanPastedRtf(string rtf)
     {
+        rtf = RemoveLinks(rtf);
         rtf = FontRefRegex().Replace(rtf, "");                           // \f3 font switches (before the table is rebuilt)
         rtf = FontTableRegex().Replace(rtf, @"{\fonttbl{\f0\fnil Segoe UI Variable;}}");
         rtf = DropRegex().Replace(rtf, "");                              // colours, highlights, spacing, kerning

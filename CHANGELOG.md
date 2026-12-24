@@ -4,6 +4,10 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+### Security
+
+- Links in pasted and synced notes become plain text, because a link can show one address and open another.
+
 ## [1.3.0] - 2026-12-24
 
 ### Changed
