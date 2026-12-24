@@ -239,6 +239,21 @@ public sealed class NoteStore
     }
 
     /// <summary>
+    /// Notes stamped in the future (saved while this PC's clock was wrong, or synced from such a PC) would win over
+    /// every later edit: they get the date they were modified instead. Raises no events.
+    /// </summary>
+    public void RepairFutureStamps()
+    {
+        lock (_lock)
+        {
+            using var cmd = Conn.CreateCommand();
+            cmd.CommandText = "UPDATE notes SET stamp=min(modified, $now) WHERE stamp > $now";
+            cmd.Parameters.AddWithValue("$now", DateTime.UtcNow.ToString("O"));
+            cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
     /// Takes a newer copy of a note from another PC: text, colour, dates and trash state. Where it sits on this
     /// PC's desktop stays as it is. Raises the same events as a local change.
     /// </summary>

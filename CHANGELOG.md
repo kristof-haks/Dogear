@@ -4,6 +4,14 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- A note deleted for good on one PC stays in the Trash on your other synced PCs until its 7 days are up.
+
+### Fixed
+
+- A synced note saved with a date far in the future, for example while a PC's clock was wrong, no longer blocks later edits.
+
 ### Security
 
 - Links in pasted and synced notes become plain text, because a link can show one address and open another.
