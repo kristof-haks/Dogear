@@ -25,7 +25,7 @@ function CheckCard($label, $start, $text) {
 if (Get-Process Dogear -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe }) { "ABORT: test exe already running"; return }
 $data = Join-Path $env:TEMP "DogearUiTest"; Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue; New-Item -ItemType Directory $data | Out-Null
 $folder = Join-Path $data "OneDriveFolder"; New-Item -ItemType Directory $folder | Out-Null
-Push-Location $sp; $seeded = & dotnet run --no-cache --file "$sp\seedtrash.cs" -- (Join-Path $data "notes.db") $folder 2>$null; Pop-Location
+Push-Location $sp; $seeded = & dotnet run --file "$sp\seedtrash.cs" -- (Join-Path $data "notes.db") $folder 2>$null; Pop-Location
 if ($seeded -notcontains "seeded") { "SEED FAILED: $seeded"; return }
 function Plant($digit, $rtf) {
   $id = $digit * 32; $now = (Get-Date).ToUniversalTime().ToString("o")

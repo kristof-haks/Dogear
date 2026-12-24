@@ -34,7 +34,7 @@ function Check($label, $ok, $detail) { if ($ok) { "PASS  $label" } else { "FAIL 
 if (Get-Process Dogear -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe }) { "ABORT: test exe already running"; return }
 $data = Join-Path $env:TEMP "DogearUiTest"; Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue; New-Item -ItemType Directory $data | Out-Null
 $folder = Join-Path $data "OneDriveFolder"; New-Item -ItemType Directory $folder | Out-Null
-Push-Location $sp; $seeded = & dotnet run --no-cache --file "$sp\seedtrash.cs" -- (Join-Path $data "notes.db") $folder 2>$null; Pop-Location
+Push-Location $sp; $seeded = & dotnet run --file "$sp\seedtrash.cs" -- (Join-Path $data "notes.db") $folder 2>$null; Pop-Location
 if ($seeded -notcontains "seeded") { "SEED FAILED: $seeded"; return }
 $A = 'a' * 32; $B = 'b' * 32; $C = 'c' * 32; $E = 'e' * 32
 $env:DOGEAR_DATA = $data
@@ -62,7 +62,7 @@ Invoke (Named $list "Back"); Start-Sleep 1
 # A later edit wins over the one dated 2099, here and in the folder. (Written straight to the database,
 # as if typed with sync turned off.)
 StopApp
-Push-Location $sp; & dotnet run --no-cache --file "$sp\editnote.cs" -- (Join-Path $data "notes.db") $A "Mine again" 2>$null | Out-Null; Pop-Location
+Push-Location $sp; & dotnet run --file "$sp\editnote.cs" -- (Join-Path $data "notes.db") $A "Mine again" 2>$null | Out-Null; Pop-Location
 StartApp
 $c = Cards; Check "a later edit isn't undone by the file dated 2099" ($c -eq "Mine") $c
 Check "and is written to the folder" ((FileOf $A).PlainText -eq "Mine again") (FileOf $A).PlainText
@@ -71,7 +71,7 @@ Check "and is written to the folder" ((FileOf $A).PlainText -eq "Mine again") (F
 # own over the other's again and again.
 StopApp
 $data2 = Join-Path $data "pc2"; New-Item -ItemType Directory $data2 | Out-Null
-Push-Location $sp; & dotnet run --no-cache --file "$sp\editnote.cs" -- (Join-Path $data "notes.db") $A "Same on both" "2099-01-01T00:00:00.0000000Z" 2>$null | Out-Null; Pop-Location
+Push-Location $sp; & dotnet run --file "$sp\editnote.cs" -- (Join-Path $data "notes.db") $A "Same on both" "2099-01-01T00:00:00.0000000Z" 2>$null | Out-Null; Pop-Location
 Copy-Item (Join-Path $data "notes.db*") $data2
 Plant $A @{ Rtf = "{\rtf1\ansi Same on both\par}"; PlainText = "Same on both"; Stamp = "2099-01-01T00:00:00Z" }
 StartApp

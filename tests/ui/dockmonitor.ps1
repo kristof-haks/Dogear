@@ -46,12 +46,12 @@ $b = $second.Bounds
 $data = Join-Path $env:TEMP "DogearDockMonitorTest"; Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue; New-Item -ItemType Directory $data | Out-Null
 $db = Join-Path $data "notes.db"
 Push-Location $sp
-& dotnet run --no-cache --file "$sp\seedsample.cs" -- $db light no 2>$null | Out-Null
+& dotnet run --file "$sp\seedsample.cs" -- $db light no 2>$null | Out-Null
 # Docked on the right of the second monitor last time; the floating window was on the first one.
-& dotnet run --no-cache --file "$sp\setsetting.cs" -- $db listOpen true 2>$null | Out-Null
-& dotnet run --no-cache --file "$sp\setsetting.cs" -- $db listDock right 2>$null | Out-Null
-& dotnet run --no-cache --file "$sp\setsetting.cs" -- $db dockMonitor "$($b.X),$($b.Y),$($b.Width),$($b.Height)" 2>$null | Out-Null
-& dotnet run --no-cache --file "$sp\setsetting.cs" -- $db listBounds "$($first.Bounds.X + 200),200,400,600" 2>$null | Out-Null
+& dotnet run --file "$sp\setsetting.cs" -- $db listOpen true 2>$null | Out-Null
+& dotnet run --file "$sp\setsetting.cs" -- $db listDock right 2>$null | Out-Null
+& dotnet run --file "$sp\setsetting.cs" -- $db dockMonitor "$($b.X),$($b.Y),$($b.Width),$($b.Height)" 2>$null | Out-Null
+& dotnet run --file "$sp\setsetting.cs" -- $db listBounds "$($first.Bounds.X + 200),200,400,600" 2>$null | Out-Null
 Pop-Location
 function Launch { $env:DOGEAR_DATA = $data; $script:p = Start-Process $Exe -PassThru; $env:DOGEAR_DATA = $null; WaitFor { WindowWith "Minimize" } 10000 }
 try {

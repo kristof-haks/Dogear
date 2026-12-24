@@ -32,7 +32,7 @@ if (Get-Process Dogear -ErrorAction SilentlyContinue | Where-Object { $_.Path -e
 $data = Join-Path $env:TEMP "DogearUiTest"; Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue; New-Item -ItemType Directory $data | Out-Null
 $db = Join-Path $data "notes.db"
 Push-Location $sp
-$seeded = & dotnet run --no-cache --file "$sp\seedsort.cs" -- $db 2>$null
+$seeded = & dotnet run --file "$sp\seedsort.cs" -- $db 2>$null
 Pop-Location
 if ($seeded -notcontains "seeded") { "SEED FAILED: $seeded"; return }
 $env:DOGEAR_DATA = $data
@@ -52,7 +52,7 @@ $note.FindFirst($TS::Descendants, (New-Object System.Windows.Automation.Property
 Invoke (Named $note "Close note (Ctrl+W)"); Start-Sleep 1.5
 $o = Order; Check "closing an unedited note doesn't move it up" ($o -eq "Alpha,Charlie,Bravo") $o
 Stop-Process -Id $p.Id -Force; Start-Sleep 1
-Push-Location $sp; $mods = & dotnet run --no-cache --file "$sp\dumpmod.cs" -- $db 2>$null | Where-Object { $_ -match "^(alpha|bravo|charlie)-note " }; Pop-Location
+Push-Location $sp; $mods = & dotnet run --file "$sp\dumpmod.cs" -- $db 2>$null | Where-Object { $_ -match "^(alpha|bravo|charlie)-note " }; Pop-Location
 $b = $mods | Where-Object { $_ -like 'bravo-note *' }
 Check "Bravo's last-edited time unchanged" ($b -like 'bravo-note 2026-01-05T00:00:00*') $b
 $mods | Where-Object { $_ -notlike 'bravo-note *' } | ForEach-Object { Check "unchanged: $_" ($_ -match '2026-0[23]-01T00:00:00') }
