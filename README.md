@@ -24,7 +24,7 @@ Get the installer from the [latest release](https://github.com/kristof-haks/Doge
 | `Dogear-Setup-<version>.exe` | Install for your account. No admin rights are needed, and it adds Dogear to the Start menu. |
 | `Dogear-<version>-portable.zip` | Run without installing: unzip it anywhere and open `Dogear.exe`. |
 
-To update, run the newer installer; your notes are kept. To uninstall, go to **Settings → Apps → Installed apps → Dogear**. Uninstalling leaves your notes in `%LOCALAPPDATA%\Dogear`; delete that folder to remove them as well.
+When a newer version is out, Dogear offers it in the notes list, in Settings and in the tray icon's menu. Click **Update** to install it, or run the newer installer yourself; your notes are kept. The portable version opens the download page instead. To uninstall, go to **Settings → Apps → Installed apps → Dogear**. Uninstalling leaves your notes in `%LOCALAPPDATA%\Dogear`; delete that folder to remove them as well.
 
 ## Features
 
@@ -73,7 +73,11 @@ Open Dogear from the Start menu, or run `Dogear.exe` from the portable zip. Pres
 
 ## Privacy
 
-Notes are stored only on your PC, in `%LOCALAPPDATA%\Dogear\notes.db`. The app has no accounts, telemetry or network access of its own. If you turn on Sync, each note is also written as a small `.json` file to the folder you choose, and your sync service (such as OneDrive) handles the rest.
+Notes are stored only on your PC, in `%LOCALAPPDATA%\Dogear\notes.db`. The app has no accounts or telemetry.
+
+Once a day, Dogear asks GitHub which version is the newest, and it downloads an update only when you click **Update**. Nothing about you or your notes is sent. To stop the daily check, turn off **Check for updates automatically** in Settings.
+
+If you turn on Sync, each note is also written as a small `.json` file to the folder you choose, and your sync service (such as OneDrive) handles the rest.
 
 ## Development
 
