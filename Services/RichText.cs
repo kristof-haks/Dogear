@@ -59,7 +59,7 @@ public static partial class RichText
         bool ro = editor.IsReadOnly;
         editor.IsReadOnly = false;
         var doc = editor.Document;
-        doc.SetText(TextSetOptions.FormatRtf, string.IsNullOrEmpty(rtf) ? "" : UiHelpers.StripTextColors(rtf));
+        doc.SetText(TextSetOptions.FormatRtf, string.IsNullOrEmpty(rtf) ? "" : UiHelpers.StripTextColors(UiHelpers.RemoveLinks(rtf)));
         // The editor writes the document's final paragraph mark as a trailing \par; read back, that \par becomes an
         // extra empty line (one more per save/load cycle). Remove that line, but keep the paragraph formatting (e.g.
         // a bullet) of the line before it: it lives in the \par being removed, so it's copied onto the final mark.
