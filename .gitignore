@@ -16,3 +16,12 @@ Desktop.ini
 
 # Installer and zip made by installer/build.ps1
 dist/
+
+# Secrets
+.env
+!.env.example
+
+# Claude Code
+.claude/worktrees/
+.claude/settings.local.json
+.superpowers/
