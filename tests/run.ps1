@@ -12,10 +12,15 @@ $repo = Split-Path $PSScriptRoot
 $ui = Join-Path $PSScriptRoot 'ui'
 $work = Join-Path $env:TEMP 'DogearTests'
 
-# Two builds: the normal app, and one whose note cards always show their buttons (UI Automation can't hover, and the
-# trash test needs the "More options" button).
+$tests = [ordered]@{ windows = 'normal'; sort = 'normal'; checklist = 'normal'; tray = 'normal'; trash = 'buttons'; update = 'normal'; autoupdate = 'normal'; dockmonitor = 'normal' }
+$unknown = $Only | Where-Object { $_ -notin $tests.Keys }
+if ($unknown) { throw "No such test: $($unknown -join ', ')" }
+$run = @($tests.Keys | Where-Object { -not $Only -or $_ -in $Only })
+
+# Two builds (only the ones these tests need): the normal app, and one whose note cards always show their buttons (UI
+# Automation can't hover, and the trash test needs the "More options" button).
 $builds = @{ normal = Join-Path $work 'app'; buttons = Join-Path $work 'app-buttons' }
-foreach ($kind in 'normal', 'buttons') {
+foreach ($kind in $run | ForEach-Object { $tests[$_] } | Select-Object -Unique) {
     $src = Join-Path $work "src-$kind"
     robocopy $repo $src /MIR /XD bin obj dist .git tests /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($kind -eq 'buttons') {
@@ -31,10 +36,8 @@ foreach ($kind in 'normal', 'buttons') {
     if ($LASTEXITCODE -ne 0) { throw "Build failed ($kind)" }
 }
 
-$tests = [ordered]@{ windows = 'normal'; sort = 'normal'; checklist = 'normal'; tray = 'normal'; trash = 'buttons'; update = 'normal'; autoupdate = 'normal'; dockmonitor = 'normal' }
 $failed = @()
-foreach ($name in $tests.Keys) {
-    if ($Only -and $name -notin $Only) { continue }
+foreach ($name in $run) {
     Write-Host "`n== $name"
     $out = & (Join-Path $ui "$name.ps1") -Exe (Join-Path $builds[$tests[$name]] 'Dogear.exe') 2>&1 | Out-String -Stream
     $out | Write-Host
