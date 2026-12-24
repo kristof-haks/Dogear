@@ -44,8 +44,8 @@ function CloseAll($p) {
 
 function Launch([string]$tray) {
   $data = Join-Path $env:TEMP "DogearTrayTest"; Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue; New-Item -ItemType Directory $data -Force | Out-Null
-  Push-Location $sp; $s = & dotnet run --no-cache --file "$sp\seedsample.cs" -- (Join-Path $data "notes.db") light yes 2>$null; Pop-Location
-  if ($tray -eq "off") { Push-Location $sp; & dotnet run --no-cache --file "$sp\setsetting.cs" -- (Join-Path $data "notes.db") trayIcon false 2>$null | Out-Null; Pop-Location }
+  Push-Location $sp; $s = & dotnet run --file "$sp\seedsample.cs" -- (Join-Path $data "notes.db") light yes 2>$null; Pop-Location
+  if ($tray -eq "off") { Push-Location $sp; & dotnet run --file "$sp\setsetting.cs" -- (Join-Path $data "notes.db") trayIcon false 2>$null | Out-Null; Pop-Location }
   $env:DOGEAR_DATA = $data
   $p = Start-Process $Exe -PassThru
   $env:DOGEAR_DATA = $null

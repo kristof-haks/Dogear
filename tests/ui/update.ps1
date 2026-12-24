@@ -39,7 +39,7 @@ foreach ($state in 'windows open', 'tray only') {
   if (Get-Process Dogear -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $Exe }) { "ABORT: test exe already running"; return }
   $data = Join-Path $env:TEMP 'DogearRmTest'; Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue; New-Item -ItemType Directory $data | Out-Null
   $db = Join-Path $data 'notes.db'
-  Push-Location $ui; & dotnet run --no-cache --file "$ui\seedsample.cs" -- $db light yes 2>$null | Out-Null; Pop-Location
+  Push-Location $ui; & dotnet run --file "$ui\seedsample.cs" -- $db light yes 2>$null | Out-Null; Pop-Location
   $env:DOGEAR_DATA = $data; $p = Start-Process $Exe -PassThru; $env:DOGEAR_DATA = $null
   Start-Sleep 6
   if ($state -eq 'tray only') { foreach ($w in Wins $p) { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() }; Start-Sleep 2 }
@@ -50,7 +50,7 @@ foreach ($state in 'windows open', 'tray only') {
   Check "Restart Manager closed it" $exited "($([int]$t.Elapsed.TotalSeconds) s)"
   if (-not $exited) { Stop-Process -Id $p.Id -Force; Start-Sleep 1 }
   # Notes that were open should open again next time (closing for an update is not the user closing them).
-  Push-Location $ui; $open = & dotnet run --no-cache --file "$ui\dumpmod.cs" -- $db 2>$null; Pop-Location
+  Push-Location $ui; $open = & dotnet run --file "$ui\dumpmod.cs" -- $db 2>$null; Pop-Location
   $stillOpen = @($open | Where-Object { $_ -match 'open=1' } | ForEach-Object { $_.Substring(0, 4) }) -join ','
   if ($state -eq 'windows open') { Check "open notes stay open for next time" ($stillOpen -eq '1111,3333') "($stillOpen)" }
   else { Check "closed notes stay closed" ($stillOpen -eq '') "($stillOpen)" }

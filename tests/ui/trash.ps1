@@ -28,7 +28,7 @@ if (Get-Process Dogear -ErrorAction SilentlyContinue | Where-Object { $_.Path -e
 $data = Join-Path $env:TEMP "DogearUiTest"; Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue; New-Item -ItemType Directory $data | Out-Null
 $folder = Join-Path $data "OneDriveFolder"; New-Item -ItemType Directory $folder | Out-Null
 $db = Join-Path $data "notes.db"
-Push-Location $sp; $seeded = & dotnet run --no-cache --file "$sp\seedtrash.cs" -- $db $folder 2>$null; Pop-Location
+Push-Location $sp; $seeded = & dotnet run --file "$sp\seedtrash.cs" -- $db $folder 2>$null; Pop-Location
 if ($seeded -notcontains "seeded") { "SEED FAILED: $seeded"; return }
 $D = "dddddddddddddddddddddddddddddddd"
 '{"Id":"' + $D + '","Rtf":"{\\rtf1\\ansi Delta note\\par}","PlainText":"Delta note","Color":"Purple","Created":"2026-01-05T00:00:00Z","Modified":"2026-03-05T00:00:00Z","DeletedAt":null,"Stamp":"2026-03-05T00:00:00Z","Purged":false}' | Set-Content (Join-Path $folder "$D.json") -NoNewline

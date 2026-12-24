@@ -60,9 +60,10 @@ jobs:
         # Every test in tests/run.ps1 must be in one of these groups. They take about the same time each.
         tests:
           - autoupdate
-          - windows sort checklist dockmonitor
-          - tray update links
-          - trash syncdates
+          - trash
+          - windows sort checklist
+          - tray update
+          - syncdates links dockmonitor
     steps:
       - uses: actions/checkout@v7
 
@@ -72,4 +73,9 @@ jobs:
 
       - name: UI tests
         shell: pwsh
+        # The runner's work disk is faster than its system disk, where these are by default.
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          NUGET_PACKAGES: ${{ runner.temp }}/nuget
         run: ./tests/run.ps1 ${{ matrix.tests }}

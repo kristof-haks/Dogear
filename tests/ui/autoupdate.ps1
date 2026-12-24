@@ -78,8 +78,8 @@ $server = StartServer; Start-Sleep 2
 $data = Join-Path $env:TEMP "DogearUpdateTest"
 $db = Join-Path $data "notes.db"
 function Seed { Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue; New-Item -ItemType Directory $data | Out-Null
-  Push-Location $sp; & dotnet run --no-cache --file "$sp\seedsample.cs" -- $db light yes 2>$null | Out-Null; Pop-Location }
-function SetSetting($k, $v) { Push-Location $sp; & dotnet run --no-cache --file "$sp\setsetting.cs" -- $db $k $v 2>$null | Out-Null; Pop-Location }
+  Push-Location $sp; & dotnet run --file "$sp\seedsample.cs" -- $db light yes 2>$null | Out-Null; Pop-Location }
+function SetSetting($k, $v) { Push-Location $sp; & dotnet run --file "$sp\setsetting.cs" -- $db $k $v 2>$null | Out-Null; Pop-Location }
 function Launch([string]$url = "$base/latest.json") {
   $env:DOGEAR_DATA = $data; $env:DOGEAR_UPDATE_URL = $url
   $p = Start-Process $Exe -PassThru
