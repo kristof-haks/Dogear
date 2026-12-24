@@ -4,6 +4,8 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-24
+
 ### Changed
 
 - A note deleted for good on one PC stays in the Trash on your other synced PCs until its 7 days are up.
@@ -59,7 +61,8 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 First release.
 
-[Unreleased]: https://github.com/kristof-haks/Dogear/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/kristof-haks/Dogear/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/kristof-haks/Dogear/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/kristof-haks/Dogear/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/kristof-haks/Dogear/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/kristof-haks/Dogear/compare/v1.2.0...v1.2.1
