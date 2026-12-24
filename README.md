@@ -83,7 +83,7 @@ If you turn on Sync, each note is also written as a small `.json` file to the fo
 
 ### Building from source
 
-Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (`winget install Microsoft.DotNet.SDK.8`). Visual Studio isn't needed.
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (`winget install Microsoft.DotNet.SDK.10`). Visual Studio isn't needed.
 
 ```powershell
 git clone https://github.com/kristof-haks/Dogear
@@ -91,13 +91,13 @@ cd Dogear
 dotnet run
 ```
 
-The app is built with WinUI 3 (Windows App SDK 1.6) and C#, and runs unpackaged. Close any running copy before rebuilding, because it locks the exe.
+The app is built with WinUI 3 (Windows App SDK 2.7) and C#, and runs unpackaged. Close any running copy before rebuilding, because it locks the exe.
 
 To test without touching your real notes, set the `DOGEAR_DATA` environment variable to another folder; that copy runs as its own instance.
 
 ### Running the tests
 
-`.\tests\run.ps1` builds the app into a temp folder and runs the UI tests against it (`.\tests\run.ps1 tray sort` runs just those). Each test uses its own data folder, so your notes are never touched, and drives the app through UI Automation, so its windows appear on screen while it runs. The test helpers need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). GitHub runs the same build and tests on every pull request, except when only documentation changed.
+`.\tests\run.ps1` builds the app into a temp folder and runs the UI tests against it (`.\tests\run.ps1 tray sort` runs just those). Each test uses its own data folder, so your notes are never touched, and drives the app through UI Automation, so its windows appear on screen while it runs. GitHub runs the same build and tests on every pull request, except when only documentation changed.
 
 ### Releasing
 

@@ -31,7 +31,16 @@ $fails = 0
 function Check($name, $ok, $detail = "") { if ($ok) { "PASS  $name $detail" } else { "FAIL  $name $detail"; $script:fails++ } }
 function Wins($p) { @($AE::RootElement.FindAll($TS::Children, (New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $p.Id)))) }
 function HiddenWindow($p) { [TW3]::Find([uint32]$p.Id, "Dogear.Background") }
-function CloseAll($p) { foreach ($w in Wins $p) { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() }; Start-Sleep 2 }
+# One window at a time, each gone before the next: Windows App SDK 2.7 drops a close request sent to another window in the
+# few milliseconds after a note that UI Automation has looked into (its editor, below) is closed.
+function CloseAll($p) {
+  foreach ($w in Wins $p) {
+    $left = (Wins $p).Count - 1
+    $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close()
+    for ($i = 0; $i -lt 25 -and (Wins $p).Count -gt $left; $i++) { Start-Sleep -Milliseconds 200 }
+  }
+  Start-Sleep 2
+}
 
 function Launch([string]$tray) {
   $data = Join-Path $env:TEMP "DogearTrayTest"; Remove-Item -Recurse -Force $data -ErrorAction SilentlyContinue; New-Item -ItemType Directory $data -Force | Out-Null

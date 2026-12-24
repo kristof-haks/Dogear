@@ -4,6 +4,10 @@ All notable changes to this project are listed here. The format is based on [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- Dogear now runs on .NET 10 and Windows App SDK 2.7, which still get security fixes.
+
 ## [1.2.2] - 2026-12-09
 
 ### Fixed

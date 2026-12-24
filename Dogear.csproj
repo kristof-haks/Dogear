@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>Dogear</RootNamespace>
     <!-- Release version: shown in the exe's properties and used for the installer (see installer\build.ps1). -->
@@ -40,7 +40,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.6.250205002" />
+    <!-- Only the WinUI part of Windows App SDK: the full package adds about 60 MB of AI and search files Dogear doesn't use. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <!-- Newer native SQLite than Microsoft.Data.Sqlite 8.0.11 brings in (2.1.6 has a known vulnerability, GHSA-2m69-gcr7-jv3q). -->

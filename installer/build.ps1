@@ -2,7 +2,7 @@
 #   Dogear-Setup-<version>.exe   installer (current user, no admin prompt)
 #   Dogear-<version>-portable.zip  unzip anywhere and run Dogear.exe
 #   SHA256SUMS.txt               their SHA-256 hashes (the app checks the installer against it before updating)
-# Needs the .NET 8 SDK and Inno Setup 6 (winget install JRSoftware.InnoSetup).
+# Needs the .NET 10 SDK and Inno Setup 6 (winget install JRSoftware.InnoSetup).
 # The version comes from <Version> in Dogear.csproj unless -Version is given (the release workflow passes the tag).
 param([string]$Version)
 $ErrorActionPreference = 'Stop'
