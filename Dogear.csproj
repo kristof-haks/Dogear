@@ -43,7 +43,7 @@
     <!-- Only the WinUI part of Windows App SDK: the full package adds about 60 MB of AI and search files Dogear doesn't use. -->
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
     <!-- Newer native SQLite than Microsoft.Data.Sqlite 8.0.11 brings in (2.1.6 has a known vulnerability, GHSA-2m69-gcr7-jv3q). -->
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
   </ItemGroup>
